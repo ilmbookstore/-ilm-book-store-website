@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-heading: 'Lora', Georgia, serif;
+    --font-body: 'Nunito Sans', system-ui, -apple-system, sans-serif;
+    --font-arabic: 'Amiri', Georgia, serif;
+    --font-urdu: 'Noto Nastaliq Urdu', 'Amiri', serif;
+
+    --color-canvas: #FAF9F6;
+    --color-surface: #FFFFFF;
+    --color-surface-warm: #F2EFE9;
+    --color-border: #E4DFD5;
+    --color-ink: #1C2420;
+    --color-muted: #525E57;
+    --color-emerald: #144536;
+    --color-emerald-hover: #0E3328;
+    --color-brass: #9A742B;
+  }
+
+  html {
+    font-family: var(--font-body);
+    font-size: 16px;
+    scroll-behavior: smooth;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  body {
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.font-body {
+  font-family: var(--font-body);
+}
+
+.font-arabic {
+  font-family: var(--font-arabic);
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+.font-urdu {
+  font-family: var(--font-urdu);
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 2.15;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

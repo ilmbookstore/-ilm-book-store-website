@@ -1,0 +1,6 @@
+{
+  "name": "Ilm Book Store",
+  "description": "Ilm Book Store — Islamic Books for a Better Life. Authentic English, Urdu, Arabic, and children's Islamic literature delivered across India.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

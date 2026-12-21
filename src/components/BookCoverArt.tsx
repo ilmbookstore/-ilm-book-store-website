@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Book, CoverTheme } from '../types';
 
 interface BookCoverArtProps {
@@ -84,14 +84,59 @@ const THEME_PALETTES: Record<
   },
 };
 
+const THEME_KEYS: CoverTheme[] = [
+  'emerald',
+  'burgundy',
+  'navy',
+  'parchment',
+  'ochre',
+  'sage',
+  'terracotta',
+  'charcoal',
+];
+
+function getDeterministicTheme(seed: string): CoverTheme {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return THEME_KEYS[hash % THEME_KEYS.length] || 'emerald';
+}
+
 export const BookCoverArt: React.FC<BookCoverArtProps> = ({
   book,
   size = 'md',
   className = '',
 }) => {
-  const palette = THEME_PALETTES[book.coverTheme] || THEME_PALETTES.emerald;
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [book.imageUrl]);
+
+  const resolvedTheme =
+    book.coverTheme || getDeterministicTheme(book.id || book.title);
+  const palette = THEME_PALETTES[resolvedTheme] || THEME_PALETTES.emerald;
   const isCompact = size === 'sm';
   const isLarge = size === 'lg';
+
+  if (book.imageUrl && !imgError) {
+    return (
+      <div
+        className={`relative select-none overflow-hidden rounded-[4px] bg-[#EAE5DA] shadow-[0_8px_20px_-6px_rgba(20,30,25,0.22)] ${className}`}
+        style={{ aspectRatio: '3 / 4' }}
+      >
+        <img
+          src={book.imageUrl}
+          alt={book.title}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className="h-full w-full object-cover"
+        />
+      </div>
+    );
+  }
 
   return (
     <div

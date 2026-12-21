@@ -1,16 +1,6 @@
-export type BookLanguage = 'English' | 'Urdu' | 'Arabic' | 'Bilingual';
+export type BookLanguage = 'English' | 'Urdu' | 'Arabic' | 'Bilingual' | (string & {});
 
-export type BookCategory =
-  | 'Quran & Tafsir'
-  | 'Hadith & Sunnah'
-  | 'Seerah & History'
-  | 'Spirituality'
-  | 'Self-Development'
-  | 'Fiqh & Aqeedah'
-  | "Children's Books"
-  | 'Urdu Literature'
-  | 'Dua & Dhikr'
-  | 'Gift Sets & Bundles';
+export type BookCategory = string;
 
 export type CoverTheme =
   | 'emerald'
@@ -22,31 +12,48 @@ export type CoverTheme =
   | 'terracotta'
   | 'charcoal';
 
+export interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
 export interface Book {
   id: string;
   title: string;
+  slug?: string | null;
   urduTitle?: string;
   arabicSubtitle?: string;
   author: string;
   publisher: string;
   language: BookLanguage;
+  categoryId?: string | null;
   category: BookCategory;
+  categorySlug?: string | null;
   price: number;
   originalPrice: number;
+  salePrice?: number | null;
   stock: number;
-  binding: 'Hardcover' | 'Paperback' | 'Boxed Set' | 'Board Book';
-  pages: number;
+  binding?: 'Hardcover' | 'Paperback' | 'Boxed Set' | 'Board Book' | string;
+  pages?: number;
   isbn: string;
   description: string;
-  excerpt: string;
+  excerpt?: string;
   excerptArabicOrUrdu?: string;
-  ratingAvg: number;
-  ratingCount: number;
-  isBestseller: boolean;
-  isNewArrival: boolean;
-  isFeaturedQuran: boolean;
-  coverTheme: CoverTheme;
+  ratingAvg?: number;
+  ratingCount?: number;
+  isBestseller?: boolean;
+  isNewArrival?: boolean;
+  isFeaturedQuran?: boolean;
+  isActive?: boolean;
+  imageUrl?: string | null;
+  coverTheme?: CoverTheme;
   videoPreviewSummary?: string;
+  createdAt?: string;
   updatedAt: string;
 }
 
@@ -185,6 +192,7 @@ export interface CatalogFilters {
   search: string;
   language: string;
   category: string;
+  categoryId?: string;
   publisher: string;
   author: string;
   newArrivalsOnly: boolean;

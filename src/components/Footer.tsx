@@ -1,13 +1,29 @@
 import React from 'react';
 import { Mail, MapPin, MessageCircle, ShieldCheck } from 'lucide-react';
-import type { AppPage, CatalogFilters, StoreConfig } from '../types';
+import type { AppPage, CatalogFilters, Category, StoreConfig } from '../types';
 
 interface FooterProps {
   storeConfig: StoreConfig;
+  categories?: Category[];
   onNavigate: (page: AppPage, opts?: { filters?: Partial<CatalogFilters> }) => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ storeConfig, onNavigate }) => {
+export const Footer: React.FC<FooterProps> = ({
+  storeConfig,
+  categories = [],
+  onNavigate,
+}) => {
+  const kidsCategory = categories.find(
+    (c) =>
+      c.name.toLowerCase().includes('child') ||
+      c.name.toLowerCase().includes('kid') ||
+      c.slug.toLowerCase().includes('child') ||
+      c.slug.toLowerCase().includes('kid'),
+  );
+  const quranCategory = categories.find(
+    (c) => c.name.toLowerCase().includes('quran') || c.slug.toLowerCase().includes('quran'),
+  );
+  const dynamicCategories = categories.slice(0, 3);
   return (
     <footer className="bg-[#14251F] text-[#E6E2D8] border-t border-[#243B32]">
       <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-14">
@@ -78,28 +94,58 @@ export const Footer: React.FC<FooterProps> = ({ storeConfig, onNavigate }) => {
                   Urdu Books (اردو کتب)
                 </button>
               </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onNavigate('catalog', { filters: { category: "Children's Books" } })
-                  }
-                  className="hover:text-white transition-colors cursor-pointer"
-                >
-                  Children’s Books &amp; Activities
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onNavigate('catalog', { filters: { category: 'Quran & Tafsir' } })
-                  }
-                  className="hover:text-white transition-colors cursor-pointer"
-                >
-                  Quran &amp; Tafsir Editions
-                </button>
-              </li>
+              {dynamicCategories.length > 0 ? (
+                dynamicCategories.map((cat) => (
+                  <li key={cat.id}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate('catalog', {
+                          filters: { language: 'All', category: cat.name, categoryId: cat.id },
+                        })
+                      }
+                      className="hover:text-white transition-colors cursor-pointer"
+                    >
+                      {cat.name}
+                    </button>
+                  </li>
+                ))
+              ) : (
+                <>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate('catalog', {
+                          filters: {
+                            category: kidsCategory?.name || "Children's Books",
+                            categoryId: kidsCategory?.id || 'All',
+                          },
+                        })
+                      }
+                      className="hover:text-white transition-colors cursor-pointer"
+                    >
+                      Children’s Books &amp; Activities
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate('catalog', {
+                          filters: {
+                            category: quranCategory?.name || 'Quran & Tafsir',
+                            categoryId: quranCategory?.id || 'All',
+                          },
+                        })
+                      }
+                      className="hover:text-white transition-colors cursor-pointer"
+                    >
+                      Quran &amp; Tafsir Editions
+                    </button>
+                  </li>
+                </>
+              )}
               <li>
                 <button
                   type="button"

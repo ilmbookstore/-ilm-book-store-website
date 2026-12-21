@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   Heart,
   MessageCircle,
@@ -19,6 +20,9 @@ interface BookDetailPageProps {
   reviews: Review[];
   storeConfig: StoreConfig;
   wishlistIds: string[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   isSignedIn: boolean;
   onSignIn: () => Promise<void>;
   onToggleWishlist: (bookId: string) => void;
@@ -42,6 +46,9 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
   reviews,
   storeConfig,
   wishlistIds,
+  loading = false,
+  error = null,
+  onRetry,
   isSignedIn,
   onSignIn,
   onToggleWishlist,
@@ -51,6 +58,12 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
 }) => {
   const [qty, setQty] = useState(1);
   const [addedNotice, setAddedNotice] = useState(false);
+
+  useEffect(() => {
+    setQty(1);
+    setAddedNotice(false);
+    setRevSuccess(false);
+  }, [book?.id]);
 
   // Review form state
   const [revRating, setRevRating] = useState(5);
@@ -68,14 +81,73 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
   const relatedBooks = useMemo(() => {
     if (!book) return [];
     return books
-      .filter((b) => b.id !== book.id && (b.category === book.category || b.language === book.language))
+      .filter(
+        (b) =>
+          b.id !== book.id &&
+          ((book.categoryId && b.categoryId === book.categoryId) ||
+            b.category === book.category ||
+            b.language === book.language),
+      )
       .slice(0, 4);
   }, [book, books]);
+
+  if (loading && !book) {
+    return (
+      <main className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-8 lg:py-12" aria-busy="true">
+        <div className="h-4 w-28 bg-[#EAE5DA] rounded-sm mb-6 animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start animate-pulse">
+          <div className="lg:col-span-5 bg-[#F2EFE9] border border-[#E4DFD5] rounded-md h-[440px]" />
+          <div className="lg:col-span-7 space-y-5">
+            <div className="h-4 w-40 bg-[#EAE5DA] rounded-sm" />
+            <div className="h-10 w-3/4 bg-[#EAE5DA] rounded-sm" />
+            <div className="h-4 w-48 bg-[#EAE5DA] rounded-sm" />
+            <div className="h-40 w-full bg-white border border-[#E4DFD5] rounded-md" />
+            <div className="h-24 w-full bg-[#EAE5DA] rounded-sm" />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (error && !book) {
+    return (
+      <main className="mx-auto max-w-[1000px] px-4 py-16 text-center">
+        <div className="bg-[#FDF2F2] border border-[#E8B8B8] rounded-md p-8 max-w-lg mx-auto">
+          <AlertCircle className="h-8 w-8 text-[#8C2D2D] mx-auto mb-3" />
+          <h1 className="font-heading text-2xl font-bold text-[#1C2420]">
+            Unable to load book details
+          </h1>
+          <p className="mt-2 text-sm text-[#8C2D2D]">{error}</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="h-10 px-5 bg-[#144536] text-white text-sm font-semibold rounded-sm cursor-pointer"
+              >
+                Try Again
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('catalog')}
+              className="h-10 px-5 bg-white border border-[#D8D1C4] text-[#1C2420] text-sm font-semibold rounded-sm cursor-pointer"
+            >
+              Return to Catalog
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   if (!book) {
     return (
       <main className="mx-auto max-w-[1000px] px-4 py-16 text-center">
         <h1 className="font-heading text-2xl font-bold text-[#1C2420]">Book not found</h1>
+        <p className="mt-2 text-sm text-[#525E57]">
+          This book may no longer be active or available in the catalog.
+        </p>
         <button
           type="button"
           onClick={() => onNavigate('catalog')}
@@ -86,6 +158,14 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
       </main>
     );
   }
+
+  const displayRatingAvg =
+    bookReviews.length > 0
+      ? bookReviews.reduce((sum, r) => sum + r.rating, 0) / bookReviews.length
+      : book.ratingAvg;
+  const displayRatingCount = bookReviews.length || book.ratingCount || 0;
+  const hasRating =
+    displayRatingCount > 0 && displayRatingAvg !== undefined && displayRatingAvg > 0;
 
   const isWishlisted = wishlistIds.includes(book.id);
   const discountPercent =
@@ -141,10 +221,18 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
             <BookCoverArt book={book} size="lg" />
           </div>
           <div className="mt-6 text-center text-xs text-[#525E57]">
-            <span>{book.binding}</span>
-            <span aria-hidden="true"> · </span>
-            <span className="tabular-nums">{book.pages} pages</span>
-            <span aria-hidden="true"> · </span>
+            {book.binding && (
+              <>
+                <span>{book.binding}</span>
+                <span aria-hidden="true"> · </span>
+              </>
+            )}
+            {book.pages ? (
+              <>
+                <span className="tabular-nums">{book.pages} pages</span>
+                <span aria-hidden="true"> · </span>
+              </>
+            ) : null}
             <span>{book.language}</span>
           </div>
         </div>
@@ -155,7 +243,14 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#525E57]">
               <button
                 type="button"
-                onClick={() => onNavigate('catalog', { filters: { category: book.category } })}
+                onClick={() =>
+                  onNavigate('catalog', {
+                    filters: {
+                      category: book.category,
+                      categoryId: book.categoryId || 'All',
+                    },
+                  })
+                }
                 className="text-[#144536] font-semibold hover:underline cursor-pointer"
               >
                 {book.category}
@@ -197,16 +292,18 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
 
             {/* Rating & Availability */}
             <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
-              <div className="flex items-center gap-1 text-[#1C2420] tabular-nums">
-                <Star className="h-4 w-4 fill-[#B68D40] text-[#B68D40]" />
-                <span className="font-bold">{book.ratingAvg.toFixed(1)}</span>
-                <span className="text-[#525E57]">
-                  ({bookReviews.length || book.ratingCount} reviews)
-                </span>
-              </div>
-              <span aria-hidden="true" className="text-[#CFC8BA]">
-                |
-              </span>
+              {hasRating && (
+                <>
+                  <div className="flex items-center gap-1 text-[#1C2420] tabular-nums">
+                    <Star className="h-4 w-4 fill-[#B68D40] text-[#B68D40]" />
+                    <span className="font-bold">{displayRatingAvg!.toFixed(1)}</span>
+                    <span className="text-[#525E57]">({displayRatingCount} reviews)</span>
+                  </div>
+                  <span aria-hidden="true" className="text-[#CFC8BA]">
+                    |
+                  </span>
+                </>
+              )}
               <span className={`font-semibold ${inStock ? 'text-[#144536]' : 'text-[#8C2D2D]'}`}>
                 {inStock ? `In Stock (${book.stock} available)` : 'Currently Out of Stock'}
               </span>
@@ -306,7 +403,9 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
             <h2 className="font-heading text-xl font-bold text-[#1C2420]">
               About This Edition
             </h2>
-            <p className="text-base text-[#37413C] leading-relaxed">{book.description}</p>
+            <p className="text-base text-[#37413C] leading-relaxed">
+              {book.description || 'Edition overview will be updated shortly.'}
+            </p>
 
             {(book.excerpt || book.excerptArabicOrUrdu) && (
               <div className="p-5 bg-[#F2EFE9] border border-[#E4DFD5] rounded-md space-y-2.5">
@@ -325,9 +424,11 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                     {book.excerptArabicOrUrdu}
                   </p>
                 )}
-                <p className="font-heading italic text-base text-[#1C2420] leading-relaxed">
-                  &ldquo;{book.excerpt}&rdquo;
-                </p>
+                {book.excerpt && (
+                  <p className="font-heading italic text-base text-[#1C2420] leading-relaxed">
+                    &ldquo;{book.excerpt}&rdquo;
+                  </p>
+                )}
               </div>
             )}
 
@@ -335,21 +436,27 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-[#E4DFD5] text-sm">
               <div>
                 <dt className="text-xs text-[#525E57]">Publisher</dt>
-                <dd className="font-semibold text-[#1C2420] mt-0.5">{book.publisher}</dd>
+                <dd className="font-semibold text-[#1C2420] mt-0.5">{book.publisher || '—'}</dd>
               </div>
               <div>
                 <dt className="text-xs text-[#525E57]">Language</dt>
-                <dd className="font-semibold text-[#1C2420] mt-0.5">{book.language}</dd>
+                <dd className="font-semibold text-[#1C2420] mt-0.5">{book.language || '—'}</dd>
               </div>
               <div>
-                <dt className="text-xs text-[#525E57]">Binding &amp; Pages</dt>
+                <dt className="text-xs text-[#525E57]">
+                  {book.binding || book.pages ? 'Binding & Pages' : 'Category'}
+                </dt>
                 <dd className="font-semibold text-[#1C2420] mt-0.5 tabular-nums">
-                  {book.binding} · {book.pages}p
+                  {book.binding || book.pages
+                    ? [book.binding, book.pages ? `${book.pages}p` : null].filter(Boolean).join(' · ')
+                    : book.category}
                 </dd>
               </div>
               <div>
                 <dt className="text-xs text-[#525E57]">ISBN</dt>
-                <dd className="font-semibold text-[#1C2420] mt-0.5 tabular-nums">{book.isbn}</dd>
+                <dd className="font-semibold text-[#1C2420] mt-0.5 tabular-nums">
+                  {book.isbn || '—'}
+                </dd>
               </div>
             </dl>
           </div>

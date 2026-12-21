@@ -1,11 +1,14 @@
 import React, { useMemo } from 'react';
-import { RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
-import { AUTHORS_DIRECTORY, PUBLISHERS_DIRECTORY } from '../data/catalog';
-import type { AppPage, Book, CatalogFilters } from '../types';
+import { AlertCircle, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
+import type { AppPage, Book, CatalogFilters, Category } from '../types';
 import { BookCard } from '../components/BookCard';
 
 interface CatalogPageProps {
   books: Book[];
+  categories: Category[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   filters: CatalogFilters;
   wishlistIds: string[];
   onUpdateFilters: (next: Partial<CatalogFilters>) => void;
@@ -15,10 +18,14 @@ interface CatalogPageProps {
   onNavigate: (page: AppPage, opts?: { bookId?: string }) => void;
 }
 
-const LANGUAGES = ['All', 'English', 'Urdu', 'Arabic', 'Bilingual'];
+const BASE_LANGUAGES = ['All', 'English', 'Urdu', 'Arabic', 'Bilingual'];
 
 export const CatalogPage: React.FC<CatalogPageProps> = ({
   books,
+  categories,
+  loading = false,
+  error = null,
+  onRetry,
   filters,
   wishlistIds,
   onUpdateFilters,
@@ -27,29 +34,85 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   onAddToCart,
   onNavigate,
 }) => {
-  const categories = useMemo(() => {
-    const set = new Set(books.map((b) => b.category));
-    return ['All', ...Array.from(set).sort()];
-  }, [books]);
+  const languages = useMemo(() => {
+    const set = new Set(BASE_LANGUAGES);
+    for (const b of books) {
+      if (b.language) set.add(b.language);
+    }
+    if (filters.language && filters.language !== 'All') {
+      set.add(filters.language);
+    }
+    return Array.from(set);
+  }, [books, filters.language]);
+
+  const categoryOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ id: string; name: string }> = [{ id: 'All', name: 'All' }];
+
+    for (const cat of categories) {
+      if (!seen.has(cat.id)) {
+        seen.add(cat.id);
+        list.push({ id: cat.id, name: cat.name });
+      }
+    }
+
+    for (const b of books) {
+      if (b.category && !list.some((c) => c.name.toLowerCase() === b.category.toLowerCase())) {
+        list.push({ id: b.categoryId || b.category, name: b.category });
+      }
+    }
+
+    return list;
+  }, [books, categories]);
+
+  const selectedCategoryValue = useMemo(() => {
+    if (filters.categoryId && filters.categoryId !== 'All') {
+      const match = categoryOptions.find((c) => c.id === filters.categoryId);
+      if (match) return match.id;
+    }
+    if (filters.category && filters.category !== 'All') {
+      const match = categoryOptions.find(
+        (c) => c.name.toLowerCase() === filters.category.toLowerCase(),
+      );
+      if (match) return match.id;
+    }
+    return 'All';
+  }, [categoryOptions, filters.category, filters.categoryId]);
 
   const publishers = useMemo(() => {
-    const set = new Set([
-      ...PUBLISHERS_DIRECTORY.map((p) => p.name),
-      ...books.map((b) => b.publisher),
-    ]);
+    const set = new Set<string>();
+    for (const b of books) {
+      if (b.publisher) set.add(b.publisher);
+    }
+    if (filters.publisher && filters.publisher !== 'All') {
+      set.add(filters.publisher);
+    }
     return ['All', ...Array.from(set).sort()];
-  }, [books]);
+  }, [books, filters.publisher]);
 
   const authors = useMemo(() => {
-    const set = new Set([
-      ...AUTHORS_DIRECTORY.map((a) => a.name),
-      ...books.map((b) => b.author),
-    ]);
+    const set = new Set<string>();
+    for (const b of books) {
+      if (b.author) set.add(b.author);
+    }
+    if (filters.author && filters.author !== 'All') {
+      set.add(filters.author);
+    }
     return ['All', ...Array.from(set).sort()];
-  }, [books]);
+  }, [books, filters.author]);
+
+  const hasNewArrivalFlag = useMemo(() => books.some((b) => b.isNewArrival !== undefined), [books]);
+  const hasBestsellerFlag = useMemo(() => books.some((b) => b.isBestseller !== undefined), [books]);
+  const hasRatingData = useMemo(
+    () => books.some((b) => (b.ratingCount ?? 0) > 0 && (b.ratingAvg ?? 0) > 0),
+    [books],
+  );
+  const effectiveSortBy =
+    filters.sortBy === 'rating' && !hasRatingData ? 'newest' : filters.sortBy;
 
   const filteredBooks = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
+    const newArrivalsCutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
     const list = books.filter((b) => {
       if (q) {
         const matchesQuery =
@@ -65,34 +128,63 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       if (filters.language !== 'All') {
         if (filters.language === 'English') {
           if (b.language !== 'English' && b.language !== 'Bilingual') return false;
-        } else if (b.language !== filters.language) {
+        } else if (b.language.toLowerCase() !== filters.language.toLowerCase()) {
           return false;
         }
       }
-      if (filters.category !== 'All' && b.category !== filters.category) return false;
+      if (filters.categoryId && filters.categoryId !== 'All') {
+        const matchesId = b.categoryId === filters.categoryId;
+        const matchesName =
+          filters.category !== 'All' &&
+          b.category.toLowerCase() === filters.category.toLowerCase();
+        if (!matchesId && !matchesName) return false;
+      } else if (filters.category !== 'All') {
+        const catLower = filters.category.toLowerCase();
+        if (
+          b.category.toLowerCase() !== catLower &&
+          b.categorySlug?.toLowerCase() !== catLower
+        ) {
+          return false;
+        }
+      }
       if (filters.publisher !== 'All' && b.publisher !== filters.publisher) return false;
-      if (filters.author !== 'All' && !b.author.includes(filters.author)) return false;
-      if (filters.newArrivalsOnly && !b.isNewArrival) return false;
-      if (filters.bestsellersOnly && !b.isBestseller) return false;
+      if (
+        filters.author !== 'All' &&
+        !b.author.toLowerCase().includes(filters.author.toLowerCase())
+      ) {
+        return false;
+      }
+      if (filters.newArrivalsOnly) {
+        if (hasNewArrivalFlag) {
+          if (!b.isNewArrival) return false;
+        } else {
+          const createdTs = Date.parse(b.createdAt || b.updatedAt);
+          if (Number.isNaN(createdTs) || createdTs < newArrivalsCutoffMs) return false;
+        }
+      }
+      if (filters.bestsellersOnly && hasBestsellerFlag && !b.isBestseller) return false;
       if (filters.inStockOnly && b.stock <= 0) return false;
       return true;
     });
 
     return [...list].sort((a, b) => {
-      switch (filters.sortBy) {
+      switch (effectiveSortBy) {
         case 'price-asc':
           return a.price - b.price;
         case 'price-desc':
           return b.price - a.price;
         case 'rating':
-          return b.ratingAvg - a.ratingAvg;
+          return (b.ratingAvg ?? 0) - (a.ratingAvg ?? 0);
         case 'newest':
           return b.updatedAt.localeCompare(a.updatedAt);
         default:
-          return Number(b.isBestseller) - Number(a.isBestseller);
+          if (hasBestsellerFlag) {
+            return Number(Boolean(b.isBestseller)) - Number(Boolean(a.isBestseller));
+          }
+          return b.updatedAt.localeCompare(a.updatedAt);
       }
     });
-  }, [books, filters]);
+  }, [books, effectiveSortBy, filters, hasBestsellerFlag, hasNewArrivalFlag]);
 
   const activeHeading =
     filters.author !== 'All'
@@ -105,7 +197,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             ? `${filters.language} Islamic Books`
             : filters.newArrivalsOnly
               ? 'New Arrivals'
-              : filters.bestsellersOnly
+              : filters.bestsellersOnly && hasBestsellerFlag
                 ? 'Bestsellers'
                 : 'All Islamic Books';
 
@@ -121,7 +213,9 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             {activeHeading}
           </h1>
           <p className="mt-1.5 text-sm text-[#525E57] tabular-nums">
-            Showing {filteredBooks.length} of {books.length} curated editions
+            {loading
+              ? 'Loading catalog editions...'
+              : `Showing ${filteredBooks.length} of ${books.length} curated editions`}
           </p>
         </div>
 
@@ -139,7 +233,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
           <select
             aria-label="Sort books"
-            value={filters.sortBy}
+            value={effectiveSortBy}
             onChange={(e) =>
               onUpdateFilters({
                 sortBy: e.target.value as CatalogFilters['sortBy'],
@@ -149,7 +243,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           >
             <option value="featured">Sort: Featured</option>
             <option value="newest">Sort: Newest</option>
-            <option value="rating">Sort: Highest Rated</option>
+            {hasRatingData && <option value="rating">Sort: Highest Rated</option>}
             <option value="price-asc">Price: Low to High</option>
             <option value="price-desc">Price: High to Low</option>
           </select>
@@ -181,7 +275,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               Language
             </label>
             <div className="flex flex-wrap gap-1.5">
-              {LANGUAGES.map((lang) => (
+              {languages.map((lang) => (
                 <button
                   key={lang}
                   type="button"
@@ -208,13 +302,19 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             </label>
             <select
               id="filter-category"
-              value={filters.category}
-              onChange={(e) => onUpdateFilters({ category: e.target.value })}
+              value={selectedCategoryValue}
+              onChange={(e) => {
+                const chosen = categoryOptions.find((c) => c.id === e.target.value);
+                onUpdateFilters({
+                  categoryId: chosen?.id || 'All',
+                  category: chosen?.name || 'All',
+                });
+              }}
               className="w-full h-10 px-3 bg-[#FAF9F6] border border-[#D8D1C4] rounded-sm text-sm focus:outline-none focus:border-[#144536]"
             >
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
+              {categoryOptions.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
                 </option>
               ))}
             </select>
@@ -275,15 +375,17 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               />
               <span>New Arrivals Only</span>
             </label>
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={filters.bestsellersOnly}
-                onChange={(e) => onUpdateFilters({ bestsellersOnly: e.target.checked })}
-                className="accent-[#144536] h-4 w-4"
-              />
-              <span>Bestsellers Only</span>
-            </label>
+            {hasBestsellerFlag && (
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={filters.bestsellersOnly}
+                  onChange={(e) => onUpdateFilters({ bestsellersOnly: e.target.checked })}
+                  className="accent-[#144536] h-4 w-4"
+                />
+                <span>Bestsellers Only</span>
+              </label>
+            )}
             <label className="flex items-center gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
@@ -298,7 +400,61 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
         {/* Results Grid */}
         <div className="lg:col-span-9">
-          {filteredBooks.length === 0 ? (
+          {loading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6" aria-busy="true">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="bg-white border border-[#E4DFD5] rounded-md overflow-hidden animate-pulse"
+                >
+                  <div className="bg-[#F2EFE9] h-64" />
+                  <div className="p-5 space-y-3">
+                    <div className="h-3 w-24 bg-[#EAE5DA] rounded-sm" />
+                    <div className="h-4 w-full bg-[#EAE5DA] rounded-sm" />
+                    <div className="h-3 w-2/3 bg-[#EAE5DA] rounded-sm" />
+                    <div className="pt-3 border-t border-[#F0ECE3] h-5 w-20 bg-[#EAE5DA] rounded-sm" />
+                    <div className="h-10 w-full bg-[#EAE5DA] rounded-sm" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : error ? (
+            <div className="bg-[#FDF2F2] border border-[#E8B8B8] rounded-md p-10 text-center">
+              <AlertCircle className="h-8 w-8 text-[#8C2D2D] mx-auto mb-3" />
+              <h2 className="font-heading text-xl font-bold text-[#1C2420]">
+                Unable to load catalog
+              </h2>
+              <p className="mt-2 text-sm text-[#8C2D2D]">{error}</p>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="mt-5 h-10 px-5 bg-[#144536] text-white text-xs font-semibold rounded-sm hover:bg-[#0E3328] cursor-pointer"
+                >
+                  Try Again
+                </button>
+              )}
+            </div>
+          ) : books.length === 0 ? (
+            <div className="bg-white border border-[#E4DFD5] rounded-md p-12 text-center">
+              <h2 className="font-heading text-xl font-bold text-[#1C2420]">
+                No books available yet
+              </h2>
+              <p className="mt-2 text-sm text-[#525E57]">
+                Our catalog currently has no active published books. Please check back shortly or
+                send a book sourcing request from the home page.
+              </p>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="mt-5 h-10 px-5 bg-[#144536] text-white text-xs font-semibold rounded-sm hover:bg-[#0E3328] cursor-pointer"
+                >
+                  Refresh Catalog
+                </button>
+              )}
+            </div>
+          ) : filteredBooks.length === 0 ? (
             <div className="bg-white border border-[#E4DFD5] rounded-md p-12 text-center">
               <h2 className="font-heading text-xl font-bold text-[#1C2420]">
                 No books match those filters

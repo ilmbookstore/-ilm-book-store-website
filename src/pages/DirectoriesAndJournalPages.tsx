@@ -271,6 +271,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
 interface WishlistPageProps {
   books: Book[];
   wishlistIds: string[];
+  loading?: boolean;
   onToggleWishlist: (bookId: string) => void;
   onAddToCart: (book: Book, quantity: number) => void;
   onNavigate: (page: AppPage, opts?: { bookId?: string }) => void;
@@ -279,6 +280,7 @@ interface WishlistPageProps {
 export const WishlistPage: React.FC<WishlistPageProps> = ({
   books,
   wishlistIds,
+  loading = false,
   onToggleWishlist,
   onAddToCart,
   onNavigate,
@@ -292,11 +294,32 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
           Saved Reading Wishlist
         </h1>
         <p className="mt-1 text-sm text-[#525E57] tabular-nums">
-          {savedBooks.length} {savedBooks.length === 1 ? 'book' : 'books'} saved for later
+          {loading && savedBooks.length === 0
+            ? 'Loading saved books...'
+            : `${savedBooks.length} ${savedBooks.length === 1 ? 'book' : 'books'} saved for later`}
         </p>
       </div>
 
-      {savedBooks.length === 0 ? (
+      {loading && savedBooks.length === 0 ? (
+        <div
+          className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
+          aria-busy="true"
+        >
+          {Array.from({ length: Math.min(4, Math.max(1, wishlistIds.length)) }).map((_, idx) => (
+            <div
+              key={idx}
+              className="bg-white border border-[#E4DFD5] rounded-md overflow-hidden animate-pulse"
+            >
+              <div className="bg-[#F2EFE9] h-64" />
+              <div className="p-5 space-y-3">
+                <div className="h-3 w-24 bg-[#EAE5DA] rounded-sm" />
+                <div className="h-4 w-full bg-[#EAE5DA] rounded-sm" />
+                <div className="h-10 w-full bg-[#EAE5DA] rounded-sm" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : savedBooks.length === 0 ? (
         <div className="mt-10 bg-white border border-[#E4DFD5] rounded-md p-12 text-center">
           <Heart className="h-8 w-8 text-[#6E7872] mx-auto mb-3" />
           <h2 className="font-heading text-xl font-bold text-[#1C2420]">

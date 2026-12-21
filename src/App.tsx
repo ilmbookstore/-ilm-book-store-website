@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { MessageCircle } from 'lucide-react';
-import {
-  DEFAULT_STORE_CONFIG,
-  INITIAL_BOOKS,
-  INITIAL_REVIEWS,
-} from './data/catalog';
+import { DEFAULT_STORE_CONFIG } from './data/catalog';
 import {
   auth,
   isVerifiedAdminUser,
@@ -13,13 +9,17 @@ import {
   signOutAccount,
 } from './lib/firebase';
 import {
+  fetchActiveBookByIdFromSupabase,
+  fetchActiveBooksFromSupabase,
+  fetchActiveCategoriesFromSupabase,
+} from './services/supabaseCatalogService';
+import {
   createOrderInCloud,
   createReviewInCloud,
   createSourcingRequestInCloud,
   deleteBookFromCloud,
   ensureUserProfile,
   fetchAllOrdersForAdmin,
-  fetchBooksFromCloud,
   fetchReviewsFromCloud,
   fetchSourcingRequestsForAdmin,
   fetchStoreConfigFromCloud,
@@ -37,6 +37,7 @@ import type {
   Book,
   CartItem,
   CatalogFilters,
+  Category,
   Order,
   OrderStatus,
   PaymentMethod,
@@ -66,6 +67,7 @@ const DEFAULT_FILTERS: CatalogFilters = {
   search: '',
   language: 'All',
   category: 'All',
+  categoryId: 'All',
   publisher: 'All',
   author: 'All',
   newArrivalsOnly: false,
@@ -91,8 +93,14 @@ function readJsonStorage<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [books, setBooks] = useState<Book[]>(INITIAL_BOOKS);
-  const [reviews, setReviews] = useState<Review[]>(INITIAL_REVIEWS);
+  const [books, setBooks] = useState<Book[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [detailBook, setDetailBook] = useState<Book | null>(null);
+  const [detailLoading, setDetailLoading] = useState<boolean>(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [storeConfig, setStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -129,17 +137,68 @@ export default function App() {
     }, 2600);
   }, []);
 
-  // Load initial public data from Firestore (with seamless bundled fallback)
+  const loadSupabaseCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    setCatalogError(null);
+    try {
+      const activeCategories = await fetchActiveCategoriesFromSupabase();
+      const activeBooks = await fetchActiveBooksFromSupabase({
+        categories: activeCategories,
+      });
+      setCategories(activeCategories);
+      setBooks(activeBooks);
+    } catch (err) {
+      console.error('Supabase catalog load failed:', err);
+      setCatalogError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load books and categories from Supabase.',
+      );
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, []);
+
+  const loadSelectedBook = useCallback(async (bookId: string) => {
+    setDetailLoading(true);
+    setDetailError(null);
+    try {
+      const record = await fetchActiveBookByIdFromSupabase(bookId);
+      setDetailBook(record);
+    } catch (err) {
+      console.error('Supabase book detail load failed:', err);
+      setDetailError(
+        err instanceof Error ? err.message : 'Unable to load book details from Supabase.',
+      );
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
+  // Load live books and categories from Supabase on startup
+  useEffect(() => {
+    void loadSupabaseCatalog();
+  }, [loadSupabaseCatalog]);
+
+  // Fetch live book record from Supabase when viewing a product detail page
+  useEffect(() => {
+    if (activePage !== 'book' || !selectedBookId) {
+      setDetailBook(null);
+      setDetailError(null);
+      return;
+    }
+    void loadSelectedBook(selectedBookId);
+  }, [activePage, loadSelectedBook, selectedBookId]);
+
+  // Load store config & reviews from existing cloud service
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [cloudBooks, cloudConfig, cloudReviews] = await Promise.all([
-        fetchBooksFromCloud(),
+      const [cloudConfig, cloudReviews] = await Promise.all([
         fetchStoreConfigFromCloud(),
         fetchReviewsFromCloud(),
       ]);
       if (!active) return;
-      setBooks(cloudBooks);
       setStoreConfig(cloudConfig);
       setReviews(cloudReviews);
     })();
@@ -489,13 +548,20 @@ export default function App() {
   };
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const selectedBook = books.find((b) => b.id === selectedBookId);
+  const selectedBook =
+    (detailBook &&
+    (detailBook.id === selectedBookId || detailBook.slug === selectedBookId)
+      ? detailBook
+      : undefined) ||
+    books.find((b) => b.id === selectedBookId || b.slug === selectedBookId);
 
   return (
     <ErrorBoundary>
       <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1C2420]">
         <Header
           books={books}
+          categories={categories}
+          catalogLoading={catalogLoading}
           storeConfig={storeConfig}
           cartCount={cartCount}
           wishlistCount={wishlistIds.length}
@@ -510,9 +576,13 @@ export default function App() {
           {activePage === 'home' && (
             <HomePage
               books={books}
+              categories={categories}
               reviews={reviews}
               storeConfig={storeConfig}
               wishlistIds={wishlistIds}
+              loading={catalogLoading}
+              error={catalogError}
+              onRetry={() => void loadSupabaseCatalog()}
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
               onNavigate={handleNavigate}
@@ -524,6 +594,10 @@ export default function App() {
           {activePage === 'catalog' && (
             <CatalogPage
               books={books}
+              categories={categories}
+              loading={catalogLoading}
+              error={catalogError}
+              onRetry={() => void loadSupabaseCatalog()}
               filters={filters}
               wishlistIds={wishlistIds}
               onUpdateFilters={(next) => setFilters((prev) => ({ ...prev, ...next }))}
@@ -541,6 +615,12 @@ export default function App() {
               reviews={reviews}
               storeConfig={storeConfig}
               wishlistIds={wishlistIds}
+              loading={detailLoading || catalogLoading}
+              error={detailError || catalogError}
+              onRetry={() => {
+                if (selectedBookId) void loadSelectedBook(selectedBookId);
+                void loadSupabaseCatalog();
+              }}
               isSignedIn={Boolean(authReady && firebaseUser)}
               onSignIn={handleSignIn}
               onToggleWishlist={handleToggleWishlist}
@@ -570,6 +650,7 @@ export default function App() {
             <WishlistPage
               books={books}
               wishlistIds={wishlistIds}
+              loading={catalogLoading}
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
               onNavigate={handleNavigate}
@@ -625,7 +706,11 @@ export default function App() {
           )}
         </div>
 
-        <Footer storeConfig={storeConfig} onNavigate={handleNavigate} />
+        <Footer
+          storeConfig={storeConfig}
+          categories={categories}
+          onNavigate={handleNavigate}
+        />
 
         <CartDrawer
           open={cartOpen}

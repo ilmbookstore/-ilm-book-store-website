@@ -16,7 +16,6 @@ import {
 import {
   DEFAULT_STORE_CONFIG,
   INITIAL_BOOKS,
-  INITIAL_REVIEWS,
 } from '../data/catalog';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import type {
@@ -73,8 +72,8 @@ export async function saveBookToCloud(book: Book): Promise<void> {
       price: Number(book.price),
       originalPrice: Number(book.originalPrice),
       stock: Number(book.stock),
-      binding: book.binding,
-      pages: Number(book.pages),
+      binding: book.binding || 'Hardcover',
+      pages: Number(book.pages || 1),
       isbn: book.isbn.slice(0, 32),
       description: book.description.slice(0, 3000),
       ratingAvg: Number(book.ratingAvg || 5),
@@ -82,7 +81,7 @@ export async function saveBookToCloud(book: Book): Promise<void> {
       isBestseller: Boolean(book.isBestseller),
       isNewArrival: Boolean(book.isNewArrival),
       isFeaturedQuran: Boolean(book.isFeaturedQuran),
-      coverTheme: book.coverTheme,
+      coverTheme: book.coverTheme || 'emerald',
       updatedAt: serverTimestamp(),
     };
     if (book.urduTitle) payload.urduTitle = book.urduTitle.slice(0, 200);
@@ -154,8 +153,8 @@ export async function fetchReviewsFromCloud(): Promise<Review[]> {
     const snap = await getDocs(
       query(collection(db, 'reviews'), orderBy('createdAt', 'desc'), limit(60)),
     );
-    if (snap.empty) return INITIAL_REVIEWS;
-    const cloudReviews = snap.docs.map((d) => {
+    if (snap.empty) return [];
+    return snap.docs.map((d) => {
       const data = d.data();
       return {
         ...data,
@@ -163,9 +162,8 @@ export async function fetchReviewsFromCloud(): Promise<Review[]> {
         createdAt: toIsoString(data.createdAt),
       } as Review;
     });
-    return [...cloudReviews, ...INITIAL_REVIEWS];
   } catch {
-    return INITIAL_REVIEWS;
+    return [];
   }
 }
 

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   BookOpen,
   CheckCircle2,
@@ -22,6 +23,7 @@ import type {
   AppPage,
   Book,
   CatalogFilters,
+  Category,
   Review,
   StoreConfig,
 } from '../types';
@@ -30,9 +32,13 @@ import { BookCoverArt } from '../components/BookCoverArt';
 
 interface HomePageProps {
   books: Book[];
+  categories: Category[];
   reviews: Review[];
   storeConfig: StoreConfig;
   wishlistIds: string[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onToggleWishlist: (bookId: string) => void;
   onAddToCart: (book: Book, quantity: number) => void;
   onNavigate: (
@@ -50,33 +56,45 @@ interface HomePageProps {
   onSubscribeNewsletter: (email: string) => Promise<void>;
 }
 
-type FavouriteTab =
-  | 'Bestsellers'
-  | 'Quran & Tafsir'
-  | 'Spirituality'
-  | 'Self-Development'
-  | 'Gift Sets & Bundles';
-
-const FAVOURITE_TABS: FavouriteTab[] = [
-  'Bestsellers',
-  'Quran & Tafsir',
-  'Spirituality',
-  'Self-Development',
-  'Gift Sets & Bundles',
-];
+const BookGridSkeleton: React.FC<{ count?: number; colsClass?: string }> = ({
+  count = 4,
+  colsClass = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
+}) => (
+  <div className={`grid ${colsClass} gap-6`} aria-busy="true">
+    {Array.from({ length: count }).map((_, idx) => (
+      <div
+        key={idx}
+        className="bg-white border border-[#E4DFD5] rounded-md overflow-hidden animate-pulse"
+      >
+        <div className="bg-[#F2EFE9] h-64" />
+        <div className="p-5 space-y-3">
+          <div className="h-3 w-24 bg-[#EAE5DA] rounded-sm" />
+          <div className="h-4 w-full bg-[#EAE5DA] rounded-sm" />
+          <div className="h-3 w-2/3 bg-[#EAE5DA] rounded-sm" />
+          <div className="pt-3 border-t border-[#F0ECE3] h-5 w-20 bg-[#EAE5DA] rounded-sm" />
+          <div className="h-10 w-full bg-[#EAE5DA] rounded-sm" />
+        </div>
+      </div>
+    ))}
+  </div>
+);
 
 export const HomePage: React.FC<HomePageProps> = ({
   books,
+  categories,
   reviews,
   storeConfig,
   wishlistIds,
+  loading = false,
+  error = null,
+  onRetry,
   onToggleWishlist,
   onAddToCart,
   onNavigate,
   onSubmitSourcing,
   onSubscribeNewsletter,
 }) => {
-  const [activeTab, setActiveTab] = useState<FavouriteTab>('Bestsellers');
+  const [activeTabId, setActiveTabId] = useState<string>('All');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [previewBook, setPreviewBook] = useState<Book | null>(null);
 
@@ -96,61 +114,138 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [newsletterDone, setNewsletterDone] = useState(false);
 
   const urduCount = useMemo(
-    () => books.filter((b) => b.language === 'Urdu').length,
+    () => books.filter((b) => b.language.toLowerCase() === 'urdu').length,
     [books],
   );
+  const kidsCategory = useMemo(
+    () =>
+      categories.find(
+        (c) =>
+          c.name.toLowerCase().includes('child') ||
+          c.name.toLowerCase().includes('kid') ||
+          c.slug.toLowerCase().includes('child') ||
+          c.slug.toLowerCase().includes('kid'),
+      ),
+    [categories],
+  );
+  const quranCategory = useMemo(
+    () =>
+      categories.find(
+        (c) =>
+          c.name.toLowerCase().includes('quran') || c.slug.toLowerCase().includes('quran'),
+      ),
+    [categories],
+  );
   const kidsCount = useMemo(
-    () => books.filter((b) => b.category === "Children's Books").length,
-    [books],
+    () =>
+      books.filter(
+        (b) =>
+          (kidsCategory && b.categoryId === kidsCategory.id) ||
+          b.category.toLowerCase().includes('child') ||
+          b.category.toLowerCase().includes('kid'),
+      ).length,
+    [books, kidsCategory],
   );
   const englishCount = useMemo(
     () =>
-      books.filter((b) => b.language === 'English' || b.language === 'Bilingual').length,
+      books.filter(
+        (b) =>
+          b.language.toLowerCase() === 'english' ||
+          b.language.toLowerCase() === 'bilingual',
+      ).length,
     [books],
   );
 
+  const favouriteTabs = useMemo(
+    () => [
+      { id: 'All', label: 'All Books' },
+      ...categories.slice(0, 4).map((cat) => ({ id: cat.id, label: cat.name })),
+    ],
+    [categories],
+  );
+
+  const activeTabObj = useMemo(
+    () => favouriteTabs.find((t) => t.id === activeTabId) || favouriteTabs[0],
+    [activeTabId, favouriteTabs],
+  );
+
   const favouriteBooks = useMemo(() => {
-    if (activeTab === 'Bestsellers') {
-      return books.filter((b) => b.isBestseller).slice(0, 4);
+    if (activeTabObj.id === 'All') {
+      const bestsellers = books.filter((b) => b.isBestseller);
+      return (bestsellers.length > 0 ? bestsellers : books).slice(0, 4);
     }
-    return books.filter((b) => b.category === activeTab).slice(0, 4);
-  }, [activeTab, books]);
+    return books
+      .filter(
+        (b) => b.categoryId === activeTabObj.id || b.category === activeTabObj.label,
+      )
+      .slice(0, 4);
+  }, [activeTabObj, books]);
 
   const quranBooks = useMemo(
     () =>
       books
-        .filter((b) => b.isFeaturedQuran || b.category === 'Quran & Tafsir')
+        .filter(
+          (b) =>
+            b.isFeaturedQuran ||
+            (quranCategory && b.categoryId === quranCategory.id) ||
+            b.category.toLowerCase().includes('quran'),
+        )
         .slice(0, 3),
-    [books],
+    [books, quranCategory],
   );
 
   const kidsBooks = useMemo(
-    () => books.filter((b) => b.category === "Children's Books").slice(0, 4),
-    [books],
+    () =>
+      books
+        .filter(
+          (b) =>
+            (kidsCategory && b.categoryId === kidsCategory.id) ||
+            b.category.toLowerCase().includes('child') ||
+            b.category.toLowerCase().includes('kid'),
+        )
+        .slice(0, 4),
+    [books, kidsCategory],
   );
 
   const urduBooks = useMemo(
-    () => books.filter((b) => b.language === 'Urdu').slice(0, 4),
+    () => books.filter((b) => b.language.toLowerCase() === 'urdu').slice(0, 4),
     [books],
   );
 
-  const newArrivals = useMemo(
-    () => books.filter((b) => b.isNewArrival).slice(0, 4),
-    [books],
-  );
+  const newArrivals = useMemo(() => {
+    const flagged = books.filter((b) => b.isNewArrival);
+    return (flagged.length > 0 ? flagged : books).slice(0, 4);
+  }, [books]);
 
   const watchAndShopBooks = useMemo(
     () => books.filter((b) => b.videoPreviewSummary).slice(0, 4),
     [books],
   );
 
-  const categoryCounts = useMemo(() => {
-    const counts = new Map<string, number>();
+  const categoryDirectory = useMemo(() => {
+    const countsById = new Map<string, number>();
+    const countsByName = new Map<string, number>();
     for (const b of books) {
-      counts.set(b.category, (counts.get(b.category) || 0) + 1);
+      if (b.categoryId) {
+        countsById.set(b.categoryId, (countsById.get(b.categoryId) || 0) + 1);
+      }
+      countsByName.set(b.category, (countsByName.get(b.category) || 0) + 1);
     }
-    return Array.from(counts.entries());
-  }, [books]);
+
+    const list = categories.map((cat) => ({
+      id: cat.id,
+      name: cat.name,
+      count: countsById.get(cat.id) ?? countsByName.get(cat.name) ?? 0,
+    }));
+
+    for (const [name, count] of countsByName.entries()) {
+      if (!list.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
+        list.push({ id: name, name, count });
+      }
+    }
+
+    return list;
+  }, [books, categories]);
 
   const handleSourcingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,7 +322,11 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="mt-8 pt-6 border-t border-[#E4DFD5] flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#525E57]">
                 <span>English, Urdu &amp; Arabic Editions</span>
                 <span aria-hidden="true">·</span>
-                <span>{books.length} Curated Titles Available</span>
+                <span>
+                  {loading
+                    ? 'Loading Live Catalog...'
+                    : `${books.length} Curated ${books.length === 1 ? 'Title' : 'Titles'} Available`}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span>{PUBLISHERS_DIRECTORY.length} Partner Publishers</span>
               </div>
@@ -292,6 +391,26 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
       </section>
+
+      {error && (
+        <section className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 pt-6">
+          <div className="p-4 bg-[#FDF2F2] border border-[#E8B8B8] rounded-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-sm text-[#8C2D2D]">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="h-9 px-4 bg-[#144536] text-white text-xs font-semibold rounded-sm hover:bg-[#0E3328] whitespace-nowrap cursor-pointer"
+              >
+                Retry Loading Catalog
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* 3. A BOOKSHOP FOR EVERY READER */}
       <section
@@ -383,7 +502,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                 type="button"
                 onClick={() =>
                   onNavigate('catalog', {
-                    filters: { language: 'All', category: "Children's Books" },
+                    filters: {
+                      language: 'All',
+                      category: kidsCategory?.name || "Children's Books",
+                      categoryId: kidsCategory?.id || 'All',
+                    },
                   })
                 }
                 className="mt-5 w-full h-10 bg-[#144536] text-white text-xs font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
@@ -450,14 +573,14 @@ export const HomePage: React.FC<HomePageProps> = ({
               onClick={() =>
                 onNavigate('catalog', {
                   filters:
-                    activeTab === 'Bestsellers'
-                      ? { bestsellersOnly: true }
-                      : { category: activeTab },
+                    activeTabObj.id === 'All'
+                      ? { language: 'All', category: 'All', categoryId: 'All' }
+                      : { category: activeTabObj.label, categoryId: activeTabObj.id },
                 })
               }
               className="text-sm font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
             >
-              <span>View All {activeTab}</span>
+              <span>View All {activeTabObj.label}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
@@ -468,39 +591,49 @@ export const HomePage: React.FC<HomePageProps> = ({
             aria-label="Reader favourites categories"
             className="flex flex-wrap items-center gap-1.5 p-1.5 bg-[#F2EFE9] rounded-md mb-8 w-fit"
           >
-            {FAVOURITE_TABS.map((tab) => {
-              const active = activeTab === tab;
+            {favouriteTabs.map((tab) => {
+              const active = activeTabObj.id === tab.id;
               return (
                 <button
-                  key={tab}
+                  key={tab.id}
                   role="tab"
                   aria-selected={active}
                   type="button"
-                  onClick={() => setActiveTab(tab)}
+                  onClick={() => setActiveTabId(tab.id)}
                   className={`px-4 py-2 text-xs sm:text-sm font-semibold rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'bg-[#144536] text-white shadow-xs'
                       : 'text-[#37413C] hover:text-[#144536] hover:bg-white/70'
                   }`}
                 >
-                  {tab}
+                  {tab.label}
                 </button>
               );
             })}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {favouriteBooks.map((book) => (
-              <BookCard
-                key={book.id}
-                book={book}
-                isWishlisted={wishlistIds.includes(book.id)}
-                onToggleWishlist={onToggleWishlist}
-                onAddToCart={onAddToCart}
-                onSelectBook={(id) => onNavigate('book', { bookId: id })}
-              />
-            ))}
-          </div>
+          {loading ? (
+            <BookGridSkeleton count={4} />
+          ) : favouriteBooks.length === 0 ? (
+            <div className="bg-[#FAF9F6] border border-[#E4DFD5] rounded-md p-8 text-center text-sm text-[#525E57]">
+              {books.length === 0
+                ? 'No active books are published in the catalog yet.'
+                : `No active books are currently listed under ${activeTabObj.label}.`}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {favouriteBooks.map((book) => (
+                <BookCard
+                  key={book.id}
+                  book={book}
+                  isWishlisted={wishlistIds.includes(book.id)}
+                  onToggleWishlist={onToggleWishlist}
+                  onAddToCart={onAddToCart}
+                  onSelectBook={(id) => onNavigate('book', { bookId: id })}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -521,7 +654,12 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  onNavigate('catalog', { filters: { category: 'Quran & Tafsir' } })
+                  onNavigate('catalog', {
+                    filters: {
+                      category: quranCategory?.name || 'Quran & Tafsir',
+                      categoryId: quranCategory?.id || 'All',
+                    },
+                  })
                 }
                 className="h-11 px-5 bg-[#144536] text-white text-sm font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center gap-2 cursor-pointer"
               >
@@ -543,18 +681,26 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {quranBooks.map((book) => (
-            <BookCard
-              key={book.id}
-              book={book}
-              isWishlisted={wishlistIds.includes(book.id)}
-              onToggleWishlist={onToggleWishlist}
-              onAddToCart={onAddToCart}
-              onSelectBook={(id) => onNavigate('book', { bookId: id })}
-            />
-          ))}
-        </div>
+        {loading ? (
+          <BookGridSkeleton count={3} colsClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" />
+        ) : quranBooks.length === 0 ? (
+          <div className="bg-white border border-[#E4DFD5] rounded-md p-8 text-center text-sm text-[#525E57]">
+            Quran &amp; Tafsir editions will appear here once published in the catalog.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {quranBooks.map((book) => (
+              <BookCard
+                key={book.id}
+                book={book}
+                isWishlisted={wishlistIds.includes(book.id)}
+                onToggleWishlist={onToggleWishlist}
+                onAddToCart={onAddToCart}
+                onSelectBook={(id) => onNavigate('book', { bookId: id })}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 6. CHILDREN'S COLLECTION & URDU BOOKS */}
@@ -574,7 +720,12 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  onNavigate('catalog', { filters: { category: "Children's Books" } })
+                  onNavigate('catalog', {
+                    filters: {
+                      category: kidsCategory?.name || "Children's Books",
+                      categoryId: kidsCategory?.id || 'All',
+                    },
+                  })
                 }
                 className="text-sm font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
               >
@@ -582,18 +733,26 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {kidsBooks.map((book) => (
-                <BookCard
-                  key={book.id}
-                  book={book}
-                  isWishlisted={wishlistIds.includes(book.id)}
-                  onToggleWishlist={onToggleWishlist}
-                  onAddToCart={onAddToCart}
-                  onSelectBook={(id) => onNavigate('book', { bookId: id })}
-                />
-              ))}
-            </div>
+            {loading ? (
+              <BookGridSkeleton count={4} />
+            ) : kidsBooks.length === 0 ? (
+              <div className="bg-white border border-[#E4DFD5] rounded-md p-8 text-center text-sm text-[#525E57]">
+                Children&apos;s books will appear here once published in the catalog.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {kidsBooks.map((book) => (
+                  <BookCard
+                    key={book.id}
+                    book={book}
+                    isWishlisted={wishlistIds.includes(book.id)}
+                    onToggleWishlist={onToggleWishlist}
+                    onAddToCart={onAddToCart}
+                    onSelectBook={(id) => onNavigate('book', { bookId: id })}
+                  />
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Urdu Books */}
@@ -621,18 +780,26 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {urduBooks.map((book) => (
-                <BookCard
-                  key={book.id}
-                  book={book}
-                  isWishlisted={wishlistIds.includes(book.id)}
-                  onToggleWishlist={onToggleWishlist}
-                  onAddToCart={onAddToCart}
-                  onSelectBook={(id) => onNavigate('book', { bookId: id })}
-                />
-              ))}
-            </div>
+            {loading ? (
+              <BookGridSkeleton count={4} />
+            ) : urduBooks.length === 0 ? (
+              <div className="bg-white border border-[#E4DFD5] rounded-md p-8 text-center text-sm text-[#525E57]">
+                Urdu Islamic editions will appear here once published in the catalog.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {urduBooks.map((book) => (
+                  <BookCard
+                    key={book.id}
+                    book={book}
+                    isWishlisted={wishlistIds.includes(book.id)}
+                    onToggleWishlist={onToggleWishlist}
+                    onAddToCart={onAddToCart}
+                    onSelectBook={(id) => onNavigate('book', { bookId: id })}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -658,18 +825,26 @@ export const HomePage: React.FC<HomePageProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {newArrivals.map((book) => (
-            <BookCard
-              key={book.id}
-              book={book}
-              isWishlisted={wishlistIds.includes(book.id)}
-              onToggleWishlist={onToggleWishlist}
-              onAddToCart={onAddToCart}
-              onSelectBook={(id) => onNavigate('book', { bookId: id })}
-            />
-          ))}
-        </div>
+        {loading ? (
+          <BookGridSkeleton count={4} />
+        ) : newArrivals.length === 0 ? (
+          <div className="bg-white border border-[#E4DFD5] rounded-md p-8 text-center text-sm text-[#525E57]">
+            New arrivals will appear here once books are published in the catalog.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {newArrivals.map((book) => (
+              <BookCard
+                key={book.id}
+                book={book}
+                isWishlisted={wishlistIds.includes(book.id)}
+                onToggleWishlist={onToggleWishlist}
+                onAddToCart={onAddToCart}
+                onSelectBook={(id) => onNavigate('book', { bookId: id })}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 8. FULL CATEGORY DIRECTORY & READING DISCOVERY */}
@@ -684,84 +859,110 @@ export const HomePage: React.FC<HomePageProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-            {categoryCounts.map(([category, count]) => (
-              <button
-                key={category}
-                type="button"
-                onClick={() =>
-                  onNavigate('catalog', { filters: { category, language: 'All' } })
-                }
-                className="group text-left p-5 bg-[#FAF9F6] border border-[#E4DFD5] rounded-md hover:border-[#144536] hover:bg-white transition-colors cursor-pointer"
-              >
-                <p className="font-heading text-base font-semibold text-[#1C2420] group-hover:text-[#144536]">
-                  {category}
-                </p>
-                <p className="mt-1 text-xs text-[#525E57] tabular-nums">
-                  {count} {count === 1 ? 'title' : 'titles'}
-                </p>
-              </button>
-            ))}
-          </div>
+          {loading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 animate-pulse">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="p-5 bg-[#FAF9F6] border border-[#E4DFD5] rounded-md space-y-2"
+                >
+                  <div className="h-4 w-28 bg-[#EAE5DA] rounded-sm" />
+                  <div className="h-3 w-16 bg-[#EAE5DA] rounded-sm" />
+                </div>
+              ))}
+            </div>
+          ) : categoryDirectory.length === 0 ? (
+            <div className="bg-[#FAF9F6] border border-[#E4DFD5] rounded-md p-8 text-center text-sm text-[#525E57]">
+              No active categories are published yet.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+              {categoryDirectory.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() =>
+                    onNavigate('catalog', {
+                      filters: {
+                        category: cat.name,
+                        categoryId: cat.id,
+                        language: 'All',
+                      },
+                    })
+                  }
+                  className="group text-left p-5 bg-[#FAF9F6] border border-[#E4DFD5] rounded-md hover:border-[#144536] hover:bg-white transition-colors cursor-pointer"
+                >
+                  <p className="font-heading text-base font-semibold text-[#1C2420] group-hover:text-[#144536]">
+                    {cat.name}
+                  </p>
+                  <p className="mt-1 text-xs text-[#525E57] tabular-nums">
+                    {cat.count} {cat.count === 1 ? 'title' : 'titles'}
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
       {/* 9. WATCH & SHOP (Interactive Book Look-Inside Previews) */}
-      <section className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-14 lg:py-16">
-        <div className="max-w-2xl mb-8">
-          <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
-            Watch &amp; Shop: Look Inside Featured Editions
-          </h2>
-          <p className="mt-1.5 text-sm text-[#525E57]">
-            Preview paper quality, binding craftsmanship, and sample passages before you order.
-          </p>
-        </div>
+      {watchAndShopBooks.length > 0 && (
+        <section className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-14 lg:py-16">
+          <div className="max-w-2xl mb-8">
+            <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
+              Watch &amp; Shop: Look Inside Featured Editions
+            </h2>
+            <p className="mt-1.5 text-sm text-[#525E57]">
+              Preview paper quality, binding craftsmanship, and sample passages before you order.
+            </p>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {watchAndShopBooks.map((book) => (
-            <div
-              key={book.id}
-              className="flex flex-col bg-white border border-[#E4DFD5] rounded-md overflow-hidden"
-            >
-              <button
-                type="button"
-                onClick={() => setPreviewBook(book)}
-                className="relative bg-[#172821] px-8 py-7 flex flex-col items-center justify-center group cursor-pointer"
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {watchAndShopBooks.map((book) => (
+              <div
+                key={book.id}
+                className="flex flex-col bg-white border border-[#E4DFD5] rounded-md overflow-hidden"
               >
-                <div className="w-32 transition-transform duration-200 group-hover:scale-[1.03]">
-                  <BookCoverArt book={book} size="sm" />
-                </div>
-                <span className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/95 text-[#144536] text-xs font-semibold rounded-sm">
-                  <Play className="h-3.5 w-3.5 fill-[#144536]" />
-                  <span>Preview Edition</span>
-                </span>
-              </button>
-              <div className="p-4 flex flex-col flex-1 justify-between">
-                <div>
-                  <h3 className="font-body text-sm font-semibold text-[#1C2420] line-clamp-2">
-                    {book.title}
-                  </h3>
-                  <p className="mt-1 text-xs text-[#525E57] line-clamp-2">
-                    {book.videoPreviewSummary}
-                  </p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-[#F0ECE3] flex items-center justify-between">
-                  <span className="text-sm font-bold text-[#1C2420] tabular-nums">
-                    ₹{book.price.toLocaleString('en-IN')}
+                <button
+                  type="button"
+                  onClick={() => setPreviewBook(book)}
+                  className="relative bg-[#172821] px-8 py-7 flex flex-col items-center justify-center group cursor-pointer"
+                >
+                  <div className="w-32 transition-transform duration-200 group-hover:scale-[1.03]">
+                    <BookCoverArt book={book} size="sm" />
+                  </div>
+                  <span className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/95 text-[#144536] text-xs font-semibold rounded-sm">
+                    <Play className="h-3.5 w-3.5 fill-[#144536]" />
+                    <span>Preview Edition</span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => onAddToCart(book, 1)}
-                    className="text-xs font-semibold text-[#144536] hover:underline cursor-pointer"
-                  >
-                    + Add to Cart
-                  </button>
+                </button>
+                <div className="p-4 flex flex-col flex-1 justify-between">
+                  <div>
+                    <h3 className="font-body text-sm font-semibold text-[#1C2420] line-clamp-2">
+                      {book.title}
+                    </h3>
+                    <p className="mt-1 text-xs text-[#525E57] line-clamp-2">
+                      {book.videoPreviewSummary}
+                    </p>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-[#F0ECE3] flex items-center justify-between">
+                    <span className="text-sm font-bold text-[#1C2420] tabular-nums">
+                      ₹{book.price.toLocaleString('en-IN')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onAddToCart(book, 1)}
+                      className="text-xs font-semibold text-[#144536] hover:underline cursor-pointer"
+                    >
+                      + Add to Cart
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 10. AUTHOR DIRECTORY & PUBLISHER COLLECTIONS */}
       <section className="bg-[#F2EFE9] border-y border-[#E4DFD5] py-14 lg:py-16">
@@ -860,47 +1061,53 @@ export const HomePage: React.FC<HomePageProps> = ({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {reviews.slice(0, 6).map((rev) => {
-            const reviewedBook = books.find((b) => b.id === rev.bookId);
-            return (
-              <div
-                key={rev.id}
-                className="flex flex-col justify-between p-6 bg-white border border-[#E4DFD5] rounded-md"
-              >
-                <div>
-                  <div className="flex items-center gap-0.5 text-[#B68D40] mb-3">
-                    {Array.from({ length: rev.rating }).map((_, idx) => (
-                      <Star key={idx} className="h-4 w-4 fill-[#B68D40]" />
-                    ))}
+        {reviews.length === 0 ? (
+          <div className="bg-white border border-[#E4DFD5] rounded-md p-8 text-center text-sm text-[#525E57]">
+            Verified reader reviews will appear here once customers share feedback on their orders.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {reviews.slice(0, 6).map((rev) => {
+              const reviewedBook = books.find((b) => b.id === rev.bookId);
+              return (
+                <div
+                  key={rev.id}
+                  className="flex flex-col justify-between p-6 bg-white border border-[#E4DFD5] rounded-md"
+                >
+                  <div>
+                    <div className="flex items-center gap-0.5 text-[#B68D40] mb-3">
+                      {Array.from({ length: rev.rating }).map((_, idx) => (
+                        <Star key={idx} className="h-4 w-4 fill-[#B68D40]" />
+                      ))}
+                    </div>
+                    <h3 className="font-heading text-base font-bold text-[#1C2420]">
+                      {rev.title}
+                    </h3>
+                    <p className="mt-2 text-sm text-[#45504A] leading-relaxed">
+                      &ldquo;{rev.comment}&rdquo;
+                    </p>
                   </div>
-                  <h3 className="font-heading text-base font-bold text-[#1C2420]">
-                    {rev.title}
-                  </h3>
-                  <p className="mt-2 text-sm text-[#45504A] leading-relaxed">
-                    &ldquo;{rev.comment}&rdquo;
-                  </p>
-                </div>
 
-                <div className="mt-5 pt-4 border-t border-[#F0ECE3] text-xs text-[#525E57]">
-                  <p className="font-semibold text-[#1C2420]">
-                    {rev.authorName}
-                    {rev.city ? ` · ${rev.city}` : ''}
-                  </p>
-                  {reviewedBook && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('book', { bookId: reviewedBook.id })}
-                      className="mt-0.5 text-[#144536] hover:underline text-left line-clamp-1 cursor-pointer"
-                    >
-                      Reviewed: {reviewedBook.title}
-                    </button>
-                  )}
+                  <div className="mt-5 pt-4 border-t border-[#F0ECE3] text-xs text-[#525E57]">
+                    <p className="font-semibold text-[#1C2420]">
+                      {rev.authorName}
+                      {rev.city ? ` · ${rev.city}` : ''}
+                    </p>
+                    {reviewedBook && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('book', { bookId: reviewedBook.id })}
+                        className="mt-0.5 text-[#144536] hover:underline text-left line-clamp-1 cursor-pointer"
+                      >
+                        Reviewed: {reviewedBook.title}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* 12. BLOG & READING GUIDES */}
@@ -1188,32 +1395,42 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
               <div className="sm:col-span-8 space-y-3">
                 <p className="text-xs text-[#525E57]">
-                  {previewBook.author} · {previewBook.publisher} · {previewBook.binding} ·{' '}
-                  {previewBook.pages} pages
+                  {[
+                    previewBook.author,
+                    previewBook.publisher,
+                    previewBook.binding,
+                    previewBook.pages ? `${previewBook.pages} pages` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
                 <p className="text-sm text-[#1C2420] font-medium">
                   {previewBook.videoPreviewSummary}
                 </p>
-                <div className="p-4 bg-[#FAF9F6] border border-[#E4DFD5] rounded-sm space-y-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#525E57]">
-                    Sample Passage
-                  </p>
-                  {previewBook.excerptArabicOrUrdu && (
-                    <p
-                      className={
-                        previewBook.language === 'Urdu'
-                          ? 'font-urdu text-base text-[#144536]'
-                          : 'font-arabic text-lg text-[#144536]'
-                      }
-                      dir="rtl"
-                    >
-                      {previewBook.excerptArabicOrUrdu}
+                {(previewBook.excerpt || previewBook.excerptArabicOrUrdu) && (
+                  <div className="p-4 bg-[#FAF9F6] border border-[#E4DFD5] rounded-sm space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#525E57]">
+                      Sample Passage
                     </p>
-                  )}
-                  <p className="font-heading italic text-sm text-[#1C2420] leading-relaxed">
-                    &ldquo;{previewBook.excerpt}&rdquo;
-                  </p>
-                </div>
+                    {previewBook.excerptArabicOrUrdu && (
+                      <p
+                        className={
+                          previewBook.language === 'Urdu'
+                            ? 'font-urdu text-base text-[#144536]'
+                            : 'font-arabic text-lg text-[#144536]'
+                        }
+                        dir="rtl"
+                      >
+                        {previewBook.excerptArabicOrUrdu}
+                      </p>
+                    )}
+                    {previewBook.excerpt && (
+                      <p className="font-heading italic text-sm text-[#1C2420] leading-relaxed">
+                        &ldquo;{previewBook.excerpt}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <div className="pt-2 flex flex-wrap items-center gap-3">
                   <button

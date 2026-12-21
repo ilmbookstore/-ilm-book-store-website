@@ -84,8 +84,12 @@ export const BookCard: React.FC<BookCardProps> = ({
           <span className="truncate">{book.category}</span>
           <span aria-hidden="true">·</span>
           <span>{book.language}</span>
-          <span aria-hidden="true">·</span>
-          <span>{book.binding}</span>
+          {book.binding && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{book.binding}</span>
+            </>
+          )}
         </div>
 
         {/* Title (Urdu Nastaliq if Urdu title present) */}
@@ -111,14 +115,18 @@ export const BookCard: React.FC<BookCardProps> = ({
         <p className="mt-1 text-xs text-[#525E57] line-clamp-1">{book.author}</p>
 
         {/* Rating & Stock Line */}
-        <div className="mt-2.5 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1 text-[#1C2420] tabular-nums">
-            <Star className="h-3.5 w-3.5 fill-[#B68D40] text-[#B68D40]" />
-            <span className="font-semibold">{book.ratingAvg.toFixed(1)}</span>
-            <span className="text-[#525E57]">({book.ratingCount})</span>
-          </div>
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+          {(book.ratingCount ?? 0) > 0 && (book.ratingAvg ?? 0) > 0 ? (
+            <div className="flex items-center gap-1 text-[#1C2420] tabular-nums">
+              <Star className="h-3.5 w-3.5 fill-[#B68D40] text-[#B68D40]" />
+              <span className="font-semibold">{book.ratingAvg!.toFixed(1)}</span>
+              <span className="text-[#525E57]">({book.ratingCount})</span>
+            </div>
+          ) : (
+            <span className="text-[#525E57] truncate">{book.publisher}</span>
+          )}
           <span
-            className={`font-medium ${
+            className={`font-medium shrink-0 ${
               inStock ? 'text-[#144536]' : 'text-[#8C2D2D]'
             }`}
           >

@@ -12,11 +12,13 @@ import {
   X,
 } from 'lucide-react';
 import { AUTHORS_DIRECTORY, PUBLISHERS_DIRECTORY } from '../data/catalog';
-import type { AppPage, Book, CatalogFilters, StoreConfig } from '../types';
+import type { AppPage, Book, CatalogFilters, Category, StoreConfig } from '../types';
 import { BookCoverArt } from './BookCoverArt';
 
 interface HeaderProps {
   books: Book[];
+  categories: Category[];
+  catalogLoading?: boolean;
   storeConfig: StoreConfig;
   cartCount: number;
   wishlistCount: number;
@@ -29,6 +31,8 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   books,
+  categories,
+  catalogLoading = false,
   storeConfig,
   cartCount,
   wishlistCount,
@@ -67,6 +71,18 @@ export const Header: React.FC<HeaderProps> = ({
       setTimeout(() => searchInputRef.current?.focus(), 60);
     }
   }, [searchOpen]);
+
+  const kidsCategory = useMemo(
+    () =>
+      categories.find(
+        (c) =>
+          c.name.toLowerCase().includes('child') ||
+          c.name.toLowerCase().includes('kid') ||
+          c.slug.toLowerCase().includes('child') ||
+          c.slug.toLowerCase().includes('kid'),
+      ),
+    [categories],
+  );
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -248,29 +264,28 @@ export const Header: React.FC<HeaderProps> = ({
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E7872] px-2 pb-2 border-b border-[#F0ECE3]">
                   Browse Subjects
                 </p>
-                <div className="mt-2 grid grid-cols-1 gap-0.5">
-                  {[
-                    'Quran & Tafsir',
-                    'Hadith & Sunnah',
-                    'Seerah & History',
-                    'Spirituality',
-                    'Self-Development',
-                    'Fiqh & Aqeedah',
-                    'Dua & Dhikr',
-                    'Gift Sets & Bundles',
-                  ].map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => {
-                        setOpenDropdown(null);
-                        onNavigate('catalog', { filters: { language: 'All', category: cat } });
-                      }}
-                      className="text-left px-2 py-1.5 text-sm text-[#1C2420] hover:bg-[#F5F2EB] hover:text-[#144536] rounded-sm transition-colors cursor-pointer"
-                    >
-                      {cat}
-                    </button>
-                  ))}
+                <div className="mt-2 grid grid-cols-1 gap-0.5 max-h-72 overflow-y-auto">
+                  {catalogLoading ? (
+                    <p className="px-2 py-2 text-xs text-[#525E57]">Loading categories...</p>
+                  ) : categories.length === 0 ? (
+                    <p className="px-2 py-2 text-xs text-[#525E57]">No active categories yet.</p>
+                  ) : (
+                    categories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setOpenDropdown(null);
+                          onNavigate('catalog', {
+                            filters: { language: 'All', category: cat.name, categoryId: cat.id },
+                          });
+                        }}
+                        className="text-left px-2 py-1.5 text-sm text-[#1C2420] hover:bg-[#F5F2EB] hover:text-[#144536] rounded-sm transition-colors cursor-pointer"
+                      >
+                        {cat.name}
+                      </button>
+                    ))
+                  )}
                 </div>
               </div>
             )}
@@ -290,7 +305,11 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() =>
               onNavigate('catalog', {
-                filters: { language: 'All', category: "Children's Books" },
+                filters: {
+                  language: 'All',
+                  category: kidsCategory?.name || "Children's Books",
+                  categoryId: kidsCategory?.id || 'All',
+                },
               })
             }
             className="py-1 whitespace-nowrap shrink-0 border-b-2 border-transparent hover:text-[#144536] hover:border-[#C9A45C] transition-colors cursor-pointer"
@@ -543,7 +562,11 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </div>
 
-            {searchResults.length > 0 && (
+            {catalogLoading ? (
+              <div className="mt-4 pt-3 border-t border-[#F0ECE3] text-xs text-[#525E57]">
+                Loading books from catalog...
+              </div>
+            ) : searchResults.length > 0 ? (
               <div className="mt-4 pt-3 border-t border-[#F0ECE3] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {searchResults.map((book) => (
                   <button
@@ -574,6 +597,12 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 ))}
               </div>
+            ) : (
+              <div className="mt-4 pt-3 border-t border-[#F0ECE3] text-xs text-[#525E57]">
+                {books.length === 0
+                  ? 'No active books are published in the catalog yet.'
+                  : 'No books match your search query.'}
+              </div>
             )}
           </div>
         </div>
@@ -602,9 +631,23 @@ export const Header: React.FC<HeaderProps> = ({
               label: "Kids' Books",
               action: () =>
                 onNavigate('catalog', {
-                  filters: { language: 'All', category: "Children's Books" },
+                  filters: {
+                    language: 'All',
+                    category: kidsCategory?.name || "Children's Books",
+                    categoryId: kidsCategory?.id || 'All',
+                  },
                 }),
             },
+            ...categories
+              .filter((cat) => cat.id !== kidsCategory?.id)
+              .map((cat) => ({
+                key: `cat-${cat.id}`,
+                label: cat.name,
+                action: () =>
+                  onNavigate('catalog', {
+                    filters: { language: 'All', category: cat.name, categoryId: cat.id },
+                  }),
+              })),
             { label: 'Publishers', action: () => onNavigate('publishers') },
             { label: 'Authors', action: () => onNavigate('authors') },
             {
@@ -616,7 +659,7 @@ export const Header: React.FC<HeaderProps> = ({
             { label: 'Demo Admin Dashboard', action: () => onNavigate('admin') },
           ].map((item) => (
             <button
-              key={item.label}
+              key={'key' in item && item.key ? item.key : item.label}
               type="button"
               onClick={() => {
                 setMobileMenuOpen(false);

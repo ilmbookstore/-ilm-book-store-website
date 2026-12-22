@@ -17,7 +17,81 @@ interface NavigationProps {
   ) => void;
 }
 
-export const PublishersPage: React.FC<NavigationProps> = ({ books, onNavigate }) => {
+const PublisherCardsGrid: React.FC<{
+  publishers: typeof PUBLISHERS_DIRECTORY;
+  headingLevel?: 'h2' | 'h3';
+  onNavigate: NavigationProps['onNavigate'];
+}> = ({ publishers, headingLevel = 'h2', onNavigate }) => {
+  const HeadingTag = headingLevel;
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {publishers.map((pub) => (
+        <div
+          key={pub.name}
+          className="flex flex-col justify-between p-6 bg-white border border-[#E4DFD5] rounded-md"
+        >
+          <div>
+            <HeadingTag className="font-heading text-xl font-bold text-[#1C2420]">
+              {pub.name}
+            </HeadingTag>
+            <p className="mt-1.5 text-xs font-semibold text-[#144536]">{pub.specialty}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('catalog', { filters: { publisher: pub.name } })}
+            className="mt-6 h-10 px-4 bg-[#FAF9F6] border border-[#D8D1C4] text-xs font-semibold text-[#144536] rounded-sm hover:bg-[#144536] hover:text-white hover:border-[#144536] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>Browse {pub.name}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const AuthorCardsGrid: React.FC<{
+  headingLevel?: 'h2' | 'h3';
+  onNavigate: NavigationProps['onNavigate'];
+}> = ({ headingLevel = 'h2', onNavigate }) => {
+  const HeadingTag = headingLevel;
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {AUTHORS_DIRECTORY.map((author) => (
+        <div
+          key={author.name}
+          className="flex flex-col justify-between p-6 bg-white border border-[#E4DFD5] rounded-md"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium text-[#144536]">{author.era}</p>
+              <HeadingTag className="mt-1 font-heading text-2xl font-bold text-[#1C2420]">
+                {author.name}
+              </HeadingTag>
+            </div>
+            {author.arabicOrUrduName && (
+              <span className="font-arabic text-lg text-[#144536] shrink-0" dir="rtl">
+                {author.arabicOrUrduName}
+              </span>
+            )}
+          </div>
+          <div className="mt-5 pt-4 border-t border-[#F0ECE3] flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => onNavigate('catalog', { filters: { author: author.name } })}
+              className="text-xs font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>View Books</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+export const PublishersPage: React.FC<NavigationProps> = ({ onNavigate }) => {
   const [originFilter, setOriginFilter] = useState<'All' | 'International' | 'Indian'>('All');
 
   const filtered = PUBLISHERS_DIRECTORY.filter((p) =>
@@ -57,44 +131,18 @@ export const PublishersPage: React.FC<NavigationProps> = ({ books, onNavigate })
         </div>
       </div>
 
-      <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filtered.map((pub) => {
-          const count = books.filter((b) => b.publisher === pub.name).length;
-          return (
-            <div
-              key={pub.name}
-              className="flex flex-col justify-between p-6 bg-white border border-[#E4DFD5] rounded-md"
-            >
-              <div>
-                <div className="flex items-center justify-between text-xs text-[#525E57]">
-                  <span>{pub.origin} Publisher</span>
-                  <span className="tabular-nums">{count} titles</span>
-                </div>
-                <h2 className="mt-2 font-heading text-xl font-bold text-[#1C2420]">
-                  {pub.name}
-                </h2>
-                <p className="mt-1 text-xs font-semibold text-[#144536]">{pub.specialty}</p>
-                <p className="mt-3 text-sm text-[#45504A] leading-relaxed">{pub.description}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('catalog', { filters: { publisher: pub.name } })
-                }
-                className="mt-6 h-10 px-4 bg-[#FAF9F6] border border-[#D8D1C4] text-xs font-semibold text-[#144536] rounded-sm hover:bg-[#144536] hover:text-white hover:border-[#144536] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>Browse {pub.name}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          );
-        })}
+      <div className="mt-8">
+        <PublisherCardsGrid
+          publishers={filtered}
+          headingLevel="h2"
+          onNavigate={onNavigate}
+        />
       </div>
     </main>
   );
 };
 
-export const AuthorsPage: React.FC<NavigationProps> = ({ books, onNavigate }) => {
+export const AuthorsPage: React.FC<NavigationProps> = ({ onNavigate }) => {
   return (
     <main className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-12">
       <div className="pb-6 border-b border-[#E4DFD5]">
@@ -109,59 +157,14 @@ export const AuthorsPage: React.FC<NavigationProps> = ({ books, onNavigate }) =>
         </p>
       </div>
 
-      <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
-        {AUTHORS_DIRECTORY.map((author) => {
-          const matchingCount = books.filter((b) => b.author.includes(author.name)).length;
-          return (
-            <div
-              key={author.name}
-              className="flex flex-col justify-between p-6 bg-white border border-[#E4DFD5] rounded-md"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-medium text-[#144536]">{author.era}</p>
-                    <h2 className="mt-1 font-heading text-2xl font-bold text-[#1C2420]">
-                      {author.name}
-                    </h2>
-                  </div>
-                  {author.arabicOrUrduName && (
-                    <span
-                      className="font-arabic text-lg text-[#144536] shrink-0"
-                      dir="rtl"
-                    >
-                      {author.arabicOrUrduName}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-3 text-sm text-[#45504A] leading-relaxed">{author.bio}</p>
-                <p className="mt-3 text-xs text-[#525E57]">
-                  Topics: {author.featuredTopics.join(' · ')}
-                </p>
-              </div>
-              <div className="mt-5 pt-4 border-t border-[#F0ECE3] flex items-center justify-between">
-                <span className="text-xs text-[#525E57] tabular-nums">
-                  {matchingCount} {matchingCount === 1 ? 'edition' : 'editions'} in store
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('catalog', { filters: { author: author.name } })}
-                  className="text-xs font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <span>View Books</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          );
-        })}
+      <div className="mt-8">
+        <AuthorCardsGrid headingLevel="h2" onNavigate={onNavigate} />
       </div>
     </main>
   );
 };
 
 export const PublishersAndAuthorsPage: React.FC<NavigationProps> = ({
-  books,
   onNavigate,
 }) => {
   const [sectionView, setSectionView] = useState<'all' | 'publishers' | 'authors'>('all');
@@ -237,37 +240,11 @@ export const PublishersAndAuthorsPage: React.FC<NavigationProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredPublishers.map((pub) => {
-              const count = books.filter((b) => b.publisher === pub.name).length;
-              return (
-                <div
-                  key={pub.name}
-                  className="flex flex-col justify-between p-6 bg-white border border-[#E4DFD5] rounded-md"
-                >
-                  <div>
-                    <div className="flex items-center justify-between text-xs text-[#525E57]">
-                      <span>{pub.origin} Publisher</span>
-                      <span className="tabular-nums">{count} titles</span>
-                    </div>
-                    <h3 className="mt-2 font-heading text-xl font-bold text-[#1C2420]">
-                      {pub.name}
-                    </h3>
-                    <p className="mt-1 text-xs font-semibold text-[#144536]">{pub.specialty}</p>
-                    <p className="mt-3 text-sm text-[#45504A] leading-relaxed">{pub.description}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('catalog', { filters: { publisher: pub.name } })}
-                    className="mt-6 h-10 px-4 bg-[#FAF9F6] border border-[#D8D1C4] text-xs font-semibold text-[#144536] rounded-sm hover:bg-[#144536] hover:text-white hover:border-[#144536] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <span>Browse {pub.name}</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <PublisherCardsGrid
+            publishers={filteredPublishers}
+            headingLevel="h3"
+            onNavigate={onNavigate}
+          />
         </section>
       )}
 
@@ -282,53 +259,7 @@ export const PublishersAndAuthorsPage: React.FC<NavigationProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {AUTHORS_DIRECTORY.map((author) => {
-              const matchingCount = books.filter((b) => b.author.includes(author.name)).length;
-              return (
-                <div
-                  key={author.name}
-                  className="flex flex-col justify-between p-6 bg-white border border-[#E4DFD5] rounded-md"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-xs font-medium text-[#144536]">{author.era}</p>
-                        <h3 className="mt-1 font-heading text-2xl font-bold text-[#1C2420]">
-                          {author.name}
-                        </h3>
-                      </div>
-                      {author.arabicOrUrduName && (
-                        <span
-                          className="font-arabic text-lg text-[#144536] shrink-0"
-                          dir="rtl"
-                        >
-                          {author.arabicOrUrduName}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-3 text-sm text-[#45504A] leading-relaxed">{author.bio}</p>
-                    <p className="mt-3 text-xs text-[#525E57]">
-                      Topics: {author.featuredTopics.join(' · ')}
-                    </p>
-                  </div>
-                  <div className="mt-5 pt-4 border-t border-[#F0ECE3] flex items-center justify-between">
-                    <span className="text-xs text-[#525E57] tabular-nums">
-                      {matchingCount} {matchingCount === 1 ? 'edition' : 'editions'} in store
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('catalog', { filters: { author: author.name } })}
-                      className="text-xs font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>View Books</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <AuthorCardsGrid headingLevel="h3" onNavigate={onNavigate} />
         </section>
       )}
     </main>

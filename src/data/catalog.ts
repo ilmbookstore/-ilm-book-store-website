@@ -25,7 +25,7 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   ],
   codEnabled: true,
   freeShippingThreshold: 999,
-  whatsappNumber: '919422009767',
+  whatsappNumber: '919211583150',
   storeEmail: 'care@ilmbookstore.in',
   updatedAt: '2026-12-01T00:00:00.000Z',
 };

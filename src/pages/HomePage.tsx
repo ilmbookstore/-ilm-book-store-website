@@ -252,9 +252,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
                 Explore Book Categories
               </h2>
-              <p className="mt-1.5 text-sm sm:text-base text-[#525E57]">
-                Select a category to browse titles curated for every reader.
-              </p>
             </div>
             <button
               type="button"
@@ -511,9 +508,6 @@ export const HomePage: React.FC<HomePageProps> = ({
           <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
             Frequently Asked Questions
           </h2>
-          <p className="mt-1.5 text-sm text-[#525E57]">
-            Shipping across India, authentic editions, and book sourcing.
-          </p>
         </div>
 
         <div className="divide-y divide-[#E4DFD5] border border-[#E4DFD5] rounded-md bg-white">

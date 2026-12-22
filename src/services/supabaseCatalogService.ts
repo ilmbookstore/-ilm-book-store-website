@@ -323,13 +323,17 @@ export async function fetchStoreConfigFromSupabase(): Promise<StoreConfig | null
 
   if (!data) return null;
 
+  const rawWhatsapp = String(data.whatsapp_number || '').replace(/\D/g, '');
+  const resolvedWhatsapp =
+    !rawWhatsapp || rawWhatsapp === '919422009767' ? '919211583150' : rawWhatsapp;
+
   return {
     announcements: Array.isArray(data.announcements)
       ? data.announcements.map((item) => String(item))
       : ['Delivery Across India — Free Shipping on Orders Above ₹999'],
     codEnabled: Boolean(data.cod_enabled),
     freeShippingThreshold: Number(data.free_shipping_threshold ?? 999),
-    whatsappNumber: String(data.whatsapp_number || '919422009767'),
+    whatsappNumber: resolvedWhatsapp,
     storeEmail: String(data.store_email || 'care@ilmbookstore.in'),
     showNewArrivals: data.show_new_arrivals !== false,
   };

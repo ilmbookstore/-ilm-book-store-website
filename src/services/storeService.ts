@@ -113,13 +113,18 @@ export async function fetchStoreConfigFromCloud(): Promise<StoreConfig> {
     const snap = await getDoc(doc(db, 'store_config', 'main'));
     if (!snap.exists()) return DEFAULT_STORE_CONFIG;
     const data = snap.data();
+    const rawWhatsapp = String(data.whatsappNumber || '').replace(/\D/g, '');
+    const resolvedWhatsapp =
+      !rawWhatsapp || rawWhatsapp === '919422009767'
+        ? DEFAULT_STORE_CONFIG.whatsappNumber
+        : rawWhatsapp;
     return {
       announcements: Array.isArray(data.announcements) && data.announcements.length > 0
         ? data.announcements
         : DEFAULT_STORE_CONFIG.announcements,
       codEnabled: Boolean(data.codEnabled),
       freeShippingThreshold: Number(data.freeShippingThreshold ?? 999),
-      whatsappNumber: String(data.whatsappNumber || DEFAULT_STORE_CONFIG.whatsappNumber),
+      whatsappNumber: resolvedWhatsapp,
       storeEmail: String(data.storeEmail || DEFAULT_STORE_CONFIG.storeEmail),
       updatedAt: toIsoString(data.updatedAt),
     };

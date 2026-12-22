@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS public.store_config (
   cod_enabled boolean NOT NULL DEFAULT true,
   free_shipping_threshold numeric NOT NULL DEFAULT 999 CHECK (free_shipping_threshold >= 0),
   shipping_fee numeric NOT NULL DEFAULT 79 CHECK (shipping_fee >= 0),
-  whatsapp_number text NOT NULL DEFAULT '919422009767',
+  whatsapp_number text NOT NULL DEFAULT '919211583150',
   store_email text NOT NULL DEFAULT 'care@ilmbookstore.in',
   show_new_arrivals boolean NOT NULL DEFAULT true,
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -87,6 +87,9 @@ ALTER TABLE public.store_config
   ADD COLUMN IF NOT EXISTS shipping_fee numeric NOT NULL DEFAULT 79 CHECK (shipping_fee >= 0);
 
 INSERT INTO public.store_config (id) VALUES ('main') ON CONFLICT (id) DO NOTHING;
+UPDATE public.store_config
+SET whatsapp_number = '919211583150'
+WHERE id = 'main' AND whatsapp_number = '919422009767';
 
 CREATE TABLE IF NOT EXISTS public.wishlists (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

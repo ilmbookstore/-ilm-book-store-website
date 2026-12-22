@@ -1,5 +1,93 @@
+import { STORE_IMAGES } from '../data/catalog';
 import { supabase } from '../lib/supabase';
-import type { Book, Category } from '../types';
+import type { Book, Category, StoreConfig } from '../types';
+
+export interface StoreCategoryItem {
+  id: string;
+  dbId: string | null;
+  name: string;
+  slug: string;
+  description?: string | null;
+  imageUrl: string;
+}
+
+const TARGET_DEMO_CATEGORIES: Array<{
+  name: string;
+  slug: string;
+  fallbackImage: string;
+  matchTerms: string[];
+}> = [
+  {
+    name: 'Children Islamic Books',
+    slug: 'children-islamic-books',
+    fallbackImage: STORE_IMAGES.kidsBooks,
+    matchTerms: ['children islamic books', 'children', 'kids'],
+  },
+  {
+    name: 'Prophets Stories',
+    slug: 'prophets-stories',
+    fallbackImage: STORE_IMAGES.readingGuide,
+    matchTerms: ['prophets stories', 'prophet'],
+  },
+  {
+    name: 'Quran Tafseer',
+    slug: 'quran-tafseer',
+    fallbackImage: STORE_IMAGES.quranTafsir,
+    matchTerms: ['quran tafseer', 'quran & tafsir', 'quran'],
+  },
+  {
+    name: 'Urdu Novels',
+    slug: 'urdu-novels',
+    fallbackImage: STORE_IMAGES.urduBooks,
+    matchTerms: ['urdu novels', 'urdu literature', 'urdu'],
+  },
+];
+
+export function resolveStoreCategories(dbCategories: Category[]): StoreCategoryItem[] {
+  if (dbCategories.length === 0) {
+    return TARGET_DEMO_CATEGORIES.map((target) => ({
+      id: target.slug,
+      dbId: null,
+      name: target.name,
+      slug: target.slug,
+      description: null,
+      imageUrl: target.fallbackImage,
+    }));
+  }
+
+  const starterOrder = new Map(
+    TARGET_DEMO_CATEGORIES.map((target, index) => [target.slug, { target, index }]),
+  );
+
+  const sorted = [...dbCategories].sort((a, b) => {
+    const aEntry = starterOrder.get(a.slug.toLowerCase());
+    const bEntry = starterOrder.get(b.slug.toLowerCase());
+    if (aEntry && bEntry) return aEntry.index - bEntry.index;
+    if (aEntry) return -1;
+    if (bEntry) return 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  return sorted.map((cat) => {
+    const fallbackMatch =
+      starterOrder.get(cat.slug.toLowerCase())?.target ||
+      TARGET_DEMO_CATEGORIES.find((t) =>
+        t.matchTerms.some(
+          (term) =>
+            cat.name.toLowerCase().includes(term) || cat.slug.toLowerCase().includes(term),
+        ),
+      );
+
+    return {
+      id: cat.id,
+      dbId: cat.id,
+      name: cat.name,
+      slug: cat.slug,
+      description: cat.description ?? null,
+      imageUrl: cat.imageUrl || fallbackMatch?.fallbackImage || STORE_IMAGES.quranTafsir,
+    };
+  });
+}
 
 interface SupabaseCategoryRow {
   id: string;
@@ -32,6 +120,9 @@ interface SupabaseBookRow {
   isbn: string | null;
   description: string | null;
   is_active: boolean;
+  is_featured?: boolean | null;
+  is_new_arrival?: boolean | null;
+  new_arrival_order?: number | null;
   image_url: string | null;
   created_at: string;
   categories?: SupabaseJoinedCategory | SupabaseJoinedCategory[] | null;
@@ -39,6 +130,18 @@ interface SupabaseBookRow {
 
 const BOOK_SELECT =
   'id, title, slug, author, publisher, language, category_id, price, sale_price, stock, isbn, description, is_active, image_url, created_at, categories(id, name, slug, is_active)';
+
+const EXTENDED_BOOK_SELECT =
+  'id, title, slug, author, publisher, language, category_id, price, sale_price, stock, isbn, description, is_active, is_featured, is_new_arrival, new_arrival_order, image_url, created_at, categories(id, name, slug, is_active)';
+
+function isMissingColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    Boolean(error.message && /column .* does not exist/i.test(error.message))
+  );
+}
 
 const CATEGORY_SELECT =
   'id, name, slug, description, image_url, is_active, created_at';
@@ -99,6 +202,10 @@ function mapBookRow(
     description: row.description?.trim() || '',
     imageUrl: row.image_url,
     isActive: Boolean(row.is_active),
+    isFeatured: Boolean(row.is_featured),
+    isFeaturedQuran: Boolean(row.is_featured),
+    isNewArrival: Boolean(row.is_new_arrival),
+    newArrivalOrder: Number(row.new_arrival_order ?? 0),
     createdAt: row.created_at,
     updatedAt: row.created_at,
   };
@@ -122,17 +229,27 @@ export async function fetchActiveBooksFromSupabase(options?: {
   categories?: Category[];
   categoryId?: string;
 }): Promise<Book[]> {
-  let query = supabase
-    .from('books')
-    .select(BOOK_SELECT)
-    .eq('is_active', true)
-    .order('created_at', { ascending: false });
+  const buildQuery = (selectCols: string) => {
+    let query = supabase
+      .from('books')
+      .select(selectCols)
+      .eq('is_active', true)
+      .order('created_at', { ascending: false });
 
-  if (options?.categoryId && options.categoryId !== 'All') {
-    query = query.eq('category_id', options.categoryId);
+    if (options?.categoryId && options.categoryId !== 'All') {
+      query = query.eq('category_id', options.categoryId);
+    }
+
+    return query;
+  };
+
+  let { data, error } = await buildQuery(EXTENDED_BOOK_SELECT);
+
+  if (error && isMissingColumnError(error)) {
+    const fallback = await buildQuery(BOOK_SELECT);
+    data = fallback.data;
+    error = fallback.error;
   }
-
-  const { data, error } = await query;
 
   if (error) {
     throw new Error(`Failed to load books: ${error.message}`);
@@ -142,7 +259,7 @@ export async function fetchActiveBooksFromSupabase(options?: {
     (options?.categories ?? []).map((cat) => [cat.id, cat]),
   );
 
-  return ((data ?? []) as SupabaseBookRow[])
+  return ((data ?? []) as unknown as SupabaseBookRow[])
     .filter((row) => {
       const joined = extractJoinedCategory(row.categories);
       return !joined || joined.is_active !== false;
@@ -153,35 +270,67 @@ export async function fetchActiveBooksFromSupabase(options?: {
 export async function fetchActiveBookByIdFromSupabase(
   bookIdOrSlug: string,
 ): Promise<Book | null> {
-  const byId = await supabase
-    .from('books')
-    .select(BOOK_SELECT)
-    .eq('id', bookIdOrSlug)
-    .eq('is_active', true)
-    .maybeSingle();
-
-  if (byId.error) {
-    // If bookIdOrSlug is not a valid UUID and id column is UUID, try slug lookup below
-    const bySlug = await supabase
+  const queryByColumn = async (column: 'id' | 'slug', selectCols: string) =>
+    supabase
       .from('books')
-      .select(BOOK_SELECT)
-      .eq('slug', bookIdOrSlug)
+      .select(selectCols)
+      .eq(column, bookIdOrSlug)
       .eq('is_active', true)
       .maybeSingle();
+
+  let byId = await queryByColumn('id', EXTENDED_BOOK_SELECT);
+  if (byId.error && isMissingColumnError(byId.error)) {
+    byId = await queryByColumn('id', BOOK_SELECT);
+  }
+
+  if (byId.error) {
+    let bySlug = await queryByColumn('slug', EXTENDED_BOOK_SELECT);
+    if (bySlug.error && isMissingColumnError(bySlug.error)) {
+      bySlug = await queryByColumn('slug', BOOK_SELECT);
+    }
 
     if (bySlug.error) {
       throw new Error(`Failed to load book details: ${bySlug.error.message}`);
     }
     if (!bySlug.data) return null;
-    const row = bySlug.data as SupabaseBookRow;
+    const row = bySlug.data as unknown as SupabaseBookRow;
     const joined = extractJoinedCategory(row.categories);
     if (joined && joined.is_active === false) return null;
     return mapBookRow(row);
   }
 
   if (!byId.data) return null;
-  const row = byId.data as SupabaseBookRow;
+  const row = byId.data as unknown as SupabaseBookRow;
   const joined = extractJoinedCategory(row.categories);
   if (joined && joined.is_active === false) return null;
   return mapBookRow(row);
+}
+
+export async function fetchStoreConfigFromSupabase(): Promise<StoreConfig | null> {
+  const { data, error } = await supabase
+    .from('store_config')
+    .select('announcements, cod_enabled, free_shipping_threshold, whatsapp_number, store_email, show_new_arrivals')
+    .eq('id', 'main')
+    .maybeSingle();
+
+  if (error) {
+    // Gracefully return null if store_config migration hasn't been executed yet
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      return null;
+    }
+    throw new Error(`Failed to load store config: ${error.message}`);
+  }
+
+  if (!data) return null;
+
+  return {
+    announcements: Array.isArray(data.announcements)
+      ? data.announcements.map((item) => String(item))
+      : ['Delivery Across India — Free Shipping on Orders Above ₹999'],
+    codEnabled: Boolean(data.cod_enabled),
+    freeShippingThreshold: Number(data.free_shipping_threshold ?? 999),
+    whatsappNumber: String(data.whatsapp_number || '919422009767'),
+    storeEmail: String(data.store_email || 'care@ilmbookstore.in'),
+    showNewArrivals: data.show_new_arrivals !== false,
+  };
 }

@@ -8,38 +8,51 @@ import {
   signInWithGoogle,
   signOutAccount,
 } from './lib/firebase';
+import { supabase } from './lib/supabase';
 import {
   fetchActiveBookByIdFromSupabase,
   fetchActiveBooksFromSupabase,
   fetchActiveCategoriesFromSupabase,
+  fetchStoreConfigFromSupabase,
 } from './services/supabaseCatalogService';
+import {
+  addCustomerWishlistItem,
+  checkCurrentAdminUser,
+  clearCustomerCart,
+  createSupabaseOrder,
+  ensureCustomerRecord,
+  fetchCustomerCartItems,
+  fetchCustomerOrdersFromSupabase,
+  fetchCustomerWishlistBookIds,
+  removeCustomerCartItem,
+  removeCustomerWishlistItem,
+  signInCustomerWithPassword,
+  signOutSupabase,
+  signUpCustomerWithPassword,
+  updateCustomerRecord,
+  upsertCustomerCartItem,
+} from './services/supabaseAuthAndCustomerService';
 import {
   createOrderInCloud,
   createReviewInCloud,
   createSourcingRequestInCloud,
-  deleteBookFromCloud,
   ensureUserProfile,
-  fetchAllOrdersForAdmin,
   fetchReviewsFromCloud,
-  fetchSourcingRequestsForAdmin,
   fetchStoreConfigFromCloud,
   fetchUserOrdersFromCloud,
   fetchUserSourcingRequests,
-  saveBookToCloud,
-  saveStoreConfigToCloud,
   subscribeNewsletterInCloud,
-  updateOrderStatusInCloud,
-  updateSourcingStatusInCloud,
   updateUserProfileInCloud,
 } from './services/storeService';
 import type {
+  AdminUser,
   AppPage,
   Book,
   CartItem,
   CatalogFilters,
   Category,
+  CustomerRecord,
   Order,
-  OrderStatus,
   PaymentMethod,
   Review,
   SourcingRequest,
@@ -55,13 +68,16 @@ import { CatalogPage } from './pages/CatalogPage';
 import { BookDetailPage } from './pages/BookDetailPage';
 import {
   AuthorsPage,
+  ContactPage,
   JournalPage,
+  PublishersAndAuthorsPage,
   PublishersPage,
   WishlistPage,
 } from './pages/DirectoriesAndJournalPages';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { AccountPage } from './pages/AccountPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AdminLoginPage } from './pages/AdminLoginPage';
 
 const DEFAULT_FILTERS: CatalogFilters = {
   search: '',
@@ -92,6 +108,31 @@ function readJsonStorage<T>(key: string, fallback: T): T {
   }
 }
 
+const PATH_TO_PAGE: Record<string, AppPage> = {
+  '/': 'home',
+  '/catalog': 'catalog',
+  '/book': 'book',
+  '/publishers': 'publishers',
+  '/authors': 'authors',
+  '/publishers-authors': 'publishers-authors',
+  '/contact': 'contact',
+  '/journal': 'journal',
+  '/wishlist': 'wishlist',
+  '/checkout': 'checkout',
+  '/account': 'account',
+  '/admin': 'admin',
+  '/admin-login': 'admin-login',
+};
+
+function getPageFromPath(pathname: string): AppPage {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  return PATH_TO_PAGE[clean] ?? 'home';
+}
+
+function getPathForPage(page: AppPage): string {
+  return page === 'home' ? '/' : `/${page}`;
+}
+
 export default function App() {
   const [books, setBooks] = useState<Book[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -107,11 +148,13 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
 
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [adminAuthChecked, setAdminAuthChecked] = useState(false);
+  const [supabaseCustomer, setSupabaseCustomer] = useState<CustomerRecord | null>(null);
+  const [customerWishlistIds, setCustomerWishlistIds] = useState<string[]>([]);
+
   const [cart, setCart] = useState<CartItem[]>(() =>
     readJsonStorage<CartItem[]>(STORAGE_KEYS.cart, []),
-  );
-  const [localWishlist, setLocalWishlist] = useState<string[]>(() =>
-    readJsonStorage<string[]>(STORAGE_KEYS.wishlist, []),
   );
   const [orders, setOrders] = useState<Order[]>(() =>
     readJsonStorage<Order[]>(STORAGE_KEYS.guestOrders, []),
@@ -120,15 +163,22 @@ export default function App() {
     readJsonStorage<SourcingRequest[]>(STORAGE_KEYS.guestSourcing, []),
   );
 
-  const [activePage, setActivePage] = useState<AppPage>('home');
+  const [activePage, setActivePage] = useState<AppPage>(() =>
+    getPageFromPath(window.location.pathname),
+  );
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS);
   const [cartOpen, setCartOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const isAdmin = isVerifiedAdminUser(firebaseUser);
-  const wishlistIds = userProfile ? userProfile.wishlistIds : localWishlist;
+  const isAdmin = Boolean(adminUser);
+  const isCustomerSignedIn = Boolean(supabaseCustomer || (authReady && firebaseUser));
+  const wishlistIds = supabaseCustomer
+    ? customerWishlistIds
+    : userProfile
+    ? userProfile.wishlistIds
+    : [];
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -190,24 +240,39 @@ export default function App() {
     void loadSelectedBook(selectedBookId);
   }, [activePage, loadSelectedBook, selectedBookId]);
 
-  // Load store config & reviews from existing cloud service
+  const loadSupabaseStoreConfig = useCallback(async () => {
+    try {
+      const supaConfig = await fetchStoreConfigFromSupabase();
+      if (supaConfig) {
+        setStoreConfig(supaConfig);
+        return;
+      }
+    } catch {
+      // Fallback gracefully if store_config table is not yet created
+    }
+    try {
+      const cloudConfig = await fetchStoreConfigFromCloud();
+      setStoreConfig(cloudConfig);
+    } catch {
+      setStoreConfig(DEFAULT_STORE_CONFIG);
+    }
+  }, []);
+
+  // Load store config & reviews
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [cloudConfig, cloudReviews] = await Promise.all([
-        fetchStoreConfigFromCloud(),
-        fetchReviewsFromCloud(),
-      ]);
+      await loadSupabaseStoreConfig();
+      const cloudReviews = await fetchReviewsFromCloud();
       if (!active) return;
-      setStoreConfig(cloudConfig);
       setReviews(cloudReviews);
     })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadSupabaseStoreConfig]);
 
-  // Persist cart & local wishlist
+  // Persist guest cart in localStorage
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEYS.cart, JSON.stringify(cart));
@@ -216,26 +281,121 @@ export default function App() {
     }
   }, [cart]);
 
-  useEffect(() => {
+  // Sync Supabase Auth (Admin verification + Customer wishlist, cart & orders)
+  const syncSupabaseSession = useCallback(async () => {
     try {
-      window.localStorage.setItem(STORAGE_KEYS.wishlist, JSON.stringify(localWishlist));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [localWishlist]);
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
 
-  // Auth listener & user cloud sync
+      if (!session?.user) {
+        setAdminUser(null);
+        setSupabaseCustomer(null);
+        setCustomerWishlistIds([]);
+        setAdminAuthChecked(true);
+        return;
+      }
+
+      const verifiedAdmin = await checkCurrentAdminUser();
+      setAdminUser(verifiedAdmin);
+      setAdminAuthChecked(true);
+
+      if (verifiedAdmin) {
+        // Admin sessions stay separated from regular customer wishlist/cart state
+        setSupabaseCustomer(null);
+        setCustomerWishlistIds([]);
+        return;
+      }
+
+      const customer = await ensureCustomerRecord(session.user);
+      setSupabaseCustomer(customer);
+
+      const savedAddr = readJsonStorage<{
+        address?: string;
+        city?: string;
+        state?: string;
+        pincode?: string;
+      }>(`ilm_customer_addr_${customer.id}`, {});
+
+      setUserProfile({
+        uid: customer.authUserId,
+        displayName: customer.fullName || 'Reader',
+        email: customer.email,
+        phone: customer.phone || '',
+        address: savedAddr.address || '',
+        city: savedAddr.city || '',
+        state: savedAddr.state || '',
+        pincode: savedAddr.pincode || '',
+        wishlistIds: [],
+        createdAt: customer.createdAt,
+        updatedAt: customer.createdAt,
+      });
+
+      const [dbWishlist, dbCart, dbOrders] = await Promise.all([
+        fetchCustomerWishlistBookIds(customer.id),
+        fetchCustomerCartItems(customer.id),
+        fetchCustomerOrdersFromSupabase(customer),
+      ]);
+
+      setCustomerWishlistIds(dbWishlist);
+      setOrders(dbOrders);
+
+      // Merge any pre-login guest cart items into customer's Supabase cart
+      const guestCart = readJsonStorage<CartItem[]>(STORAGE_KEYS.cart, []);
+      if (guestCart.length > 0 && dbCart.length === 0) {
+        await Promise.all(
+          guestCart.map((item) =>
+            upsertCustomerCartItem(customer.id, item.bookId, item.quantity),
+          ),
+        );
+        setCart(guestCart);
+      } else if (dbCart.length > 0) {
+        setCart(dbCart);
+      }
+    } catch (err) {
+      console.error('Supabase session sync error:', err);
+      setAdminAuthChecked(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void syncSupabaseSession();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      void syncSupabaseSession();
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [syncSupabaseSession]);
+
+  // Sync browser Back/Forward navigation with SPA routes
+  useEffect(() => {
+    const onPopState = () => {
+      setActivePage(getPageFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Redirect unauthorised users attempting to view the admin route
+  useEffect(() => {
+    if (activePage === 'admin' && adminAuthChecked && !adminUser) {
+      setActivePage('admin-login');
+      if (window.location.pathname !== '/admin-login') {
+        window.history.replaceState(null, '', '/admin-login');
+      }
+    }
+  }, [activePage, adminAuthChecked, adminUser]);
+
+  // Existing Firebase Auth listener (preserved for existing profiles/sourcing requests)
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
 
       if (!user) {
-        setUserProfile(null);
-        setOrders(readJsonStorage<Order[]>(STORAGE_KEYS.guestOrders, []));
-        setSourcingRequests(
-          readJsonStorage<SourcingRequest[]>(STORAGE_KEYS.guestSourcing, []),
-        );
         return;
       }
 
@@ -245,38 +405,20 @@ export default function App() {
           user.displayName || 'Reader',
           user.email || '',
         );
-        // Merge any local wishlist items into cloud profile once
-        const mergedWishlist = Array.from(
-          new Set([...profile.wishlistIds, ...localWishlist]),
-        );
-        if (mergedWishlist.length !== profile.wishlistIds.length) {
-          await updateUserProfileInCloud(user.uid, { wishlistIds: mergedWishlist });
-          profile.wishlistIds = mergedWishlist;
-        }
-        setUserProfile(profile);
+        setUserProfile((prev) => prev ?? profile);
 
-        if (isVerifiedAdminUser(user)) {
-          const [allOrders, allSourcing] = await Promise.all([
-            fetchAllOrdersForAdmin(),
-            fetchSourcingRequestsForAdmin(),
-          ]);
-          setOrders(allOrders);
-          setSourcingRequests(allSourcing);
-        } else {
-          const [userOrders, userSourcing] = await Promise.all([
-            fetchUserOrdersFromCloud(user.uid),
-            fetchUserSourcingRequests(user.uid),
-          ]);
-          setOrders(userOrders);
-          setSourcingRequests(userSourcing);
-        }
+        const [userOrders, userSourcing] = await Promise.all([
+          fetchUserOrdersFromCloud(user.uid),
+          fetchUserSourcingRequests(user.uid),
+        ]);
+        setOrders((prev) => (prev.length > 0 ? prev : userOrders));
+        setSourcingRequests(userSourcing);
       } catch (err) {
-        console.error('Error syncing account data:', err);
+        console.error('Error syncing Firebase account data:', err);
       }
     });
 
     return () => unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleNavigate = useCallback(
@@ -288,7 +430,19 @@ export default function App() {
         filters?: Partial<CatalogFilters>;
       },
     ) => {
+      if (page === 'admin' && !adminUser) {
+        setActivePage('admin-login');
+        if (window.location.pathname !== '/admin-login') {
+          window.history.pushState(null, '', '/admin-login');
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       setActivePage(page);
+      const nextPath = getPathForPage(page);
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState(null, '', nextPath);
+      }
       if (opts?.bookId !== undefined) setSelectedBookId(opts.bookId);
       if (opts?.articleId !== undefined) setSelectedArticleId(opts.articleId);
       if (opts?.filters) {
@@ -298,65 +452,97 @@ export default function App() {
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [],
+    [adminUser],
   );
 
   const handleSignIn = async () => {
-    try {
-      await signInWithGoogle();
-      showToast('Signed in successfully');
-    } catch (err) {
-      console.error('Sign-in failed:', err);
-      showToast('Sign-in popup was closed or blocked.');
-    }
+    handleNavigate('account');
   };
 
   const handleSignOut = async () => {
-    await signOutAccount();
+    await signOutSupabase();
+    if (firebaseUser) {
+      await signOutAccount();
+    }
+    setAdminUser(null);
+    setSupabaseCustomer(null);
+    setCustomerWishlistIds([]);
+    setUserProfile(null);
+    setCart([]);
+    window.localStorage.removeItem(STORAGE_KEYS.cart);
+    setOrders(readJsonStorage<Order[]>(STORAGE_KEYS.guestOrders, []));
     showToast('Signed out');
   };
 
   const handleToggleWishlist = async (bookId: string) => {
-    const exists = wishlistIds.includes(bookId);
-    const next = exists
-      ? wishlistIds.filter((id) => id !== bookId)
-      : [...wishlistIds, bookId];
-
-    setLocalWishlist(next);
-    if (firebaseUser && userProfile) {
-      setUserProfile({ ...userProfile, wishlistIds: next });
-      await updateUserProfileInCloud(firebaseUser.uid, { wishlistIds: next });
+    if (!supabaseCustomer) {
+      showToast('Please sign in to save books to your wishlist');
+      handleNavigate('account');
+      return;
     }
-    showToast(exists ? 'Removed from wishlist' : 'Saved to wishlist');
+
+    const exists = customerWishlistIds.includes(bookId);
+    const next = exists
+      ? customerWishlistIds.filter((id) => id !== bookId)
+      : [...customerWishlistIds, bookId];
+
+    setCustomerWishlistIds(next);
+    try {
+      if (exists) {
+        await removeCustomerWishlistItem(supabaseCustomer.id, bookId);
+        showToast('Removed from wishlist');
+      } else {
+        await addCustomerWishlistItem(supabaseCustomer.id, bookId);
+        showToast('Saved to wishlist');
+      }
+    } catch (err) {
+      setCustomerWishlistIds(customerWishlistIds);
+      showToast(err instanceof Error ? err.message : 'Unable to update wishlist');
+    }
   };
 
   const handleAddToCart = (book: Book, quantity: number) => {
+    const currentItem = cart.find((item) => item.bookId === book.id);
+    const nextQty = currentItem
+      ? Math.min(book.stock, currentItem.quantity + quantity)
+      : Math.min(book.stock, quantity);
+
     setCart((prev) => {
-      const existing = prev.find((item) => item.bookId === book.id);
-      if (existing) {
+      if (currentItem) {
         return prev.map((item) =>
-          item.bookId === book.id
-            ? { ...item, quantity: Math.min(book.stock, item.quantity + quantity) }
-            : item,
+          item.bookId === book.id ? { ...item, quantity: nextQty } : item,
         );
       }
-      return [...prev, { bookId: book.id, quantity: Math.min(book.stock, quantity) }];
+      return [...prev, { bookId: book.id, quantity: nextQty }];
     });
+
+    if (supabaseCustomer) {
+      void upsertCustomerCartItem(supabaseCustomer.id, book.id, nextQty);
+    }
     showToast(`Added "${book.title}" to cart`);
   };
 
   const handleUpdateCartQty = (bookId: string, quantity: number) => {
     if (quantity <= 0) {
       setCart((prev) => prev.filter((item) => item.bookId !== bookId));
+      if (supabaseCustomer) {
+        void removeCustomerCartItem(supabaseCustomer.id, bookId);
+      }
       return;
     }
     setCart((prev) =>
       prev.map((item) => (item.bookId === bookId ? { ...item, quantity } : item)),
     );
+    if (supabaseCustomer) {
+      void upsertCustomerCartItem(supabaseCustomer.id, bookId, quantity);
+    }
   };
 
   const handleRemoveCartItem = (bookId: string) => {
     setCart((prev) => prev.filter((item) => item.bookId !== bookId));
+    if (supabaseCustomer) {
+      void removeCustomerCartItem(supabaseCustomer.id, bookId);
+    }
   };
 
   const handlePlaceOrder = async (payload: {
@@ -391,7 +577,39 @@ export default function App() {
     const orderNumber = `ILM-${Math.floor(100000 + Math.random() * 900000)}`;
 
     let createdOrder: Order;
-    if (firebaseUser && firebaseUser.emailVerified) {
+    if (supabaseCustomer) {
+      await createSupabaseOrder({
+        customerId: supabaseCustomer.id,
+        orderNumber,
+        paymentMethod: payload.paymentMethod,
+        totalAmount: total,
+        shippingAddress: {
+          ...payload,
+          paymentMethod: payload.paymentMethod,
+        },
+        items: items.map((i) => ({
+          bookId: i.bookId,
+          quantity: i.quantity,
+          unitPrice: i.price,
+        })),
+      });
+      await clearCustomerCart(supabaseCustomer.id);
+
+      const now = new Date().toISOString();
+      createdOrder = {
+        id: orderNumber,
+        orderNumber,
+        userId: supabaseCustomer.authUserId,
+        ...payload,
+        status: 'Placed',
+        items,
+        subtotal,
+        shippingFee,
+        total,
+        createdAt: now,
+        updatedAt: now,
+      };
+    } else if (firebaseUser && firebaseUser.emailVerified) {
       createdOrder = await createOrderInCloud({
         orderNumber,
         userId: firebaseUser.uid,
@@ -496,57 +714,6 @@ export default function App() {
     showToast('Subscribed to Ilm Book Store updates');
   };
 
-  // Admin handlers (persist to Firestore when verified admin, or update local demo state)
-  const handleAdminSaveBook = async (book: Book) => {
-    setBooks((prev) => {
-      const exists = prev.some((b) => b.id === book.id);
-      return exists
-        ? prev.map((b) => (b.id === book.id ? book : b))
-        : [book, ...prev];
-    });
-    if (isAdmin) {
-      await saveBookToCloud(book);
-    }
-  };
-
-  const handleAdminDeleteBook = async (bookId: string) => {
-    setBooks((prev) => prev.filter((b) => b.id !== bookId));
-    if (isAdmin) {
-      await deleteBookFromCloud(bookId);
-    }
-  };
-
-  const handleAdminSaveStoreConfig = async (config: StoreConfig) => {
-    setStoreConfig(config);
-    if (isAdmin) {
-      await saveStoreConfigToCloud(config);
-    }
-  };
-
-  const handleAdminUpdateOrderStatus = async (
-    orderId: string,
-    status: OrderStatus,
-  ) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status } : o)),
-    );
-    if (isAdmin && !orderId.startsWith('guest_')) {
-      await updateOrderStatusInCloud(orderId, status);
-    }
-  };
-
-  const handleAdminUpdateSourcingStatus = async (
-    requestId: string,
-    status: SourcingRequest['status'],
-  ) => {
-    setSourcingRequests((prev) =>
-      prev.map((r) => (r.id === requestId ? { ...r, status } : r)),
-    );
-    if (isAdmin && !requestId.startsWith('src_local_')) {
-      await updateSourcingStatusInCloud(requestId, status);
-    }
-  };
-
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const selectedBook =
     (detailBook &&
@@ -554,6 +721,43 @@ export default function App() {
       ? detailBook
       : undefined) ||
     books.find((b) => b.id === selectedBookId || b.slug === selectedBookId);
+
+  if (activePage === 'admin' && !adminAuthChecked) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center px-4">
+        <div className="bg-white border border-[#E4DFD5] rounded-2xl px-8 py-6 text-center shadow-xs">
+          <p className="font-serif text-lg font-bold text-[#1C2420]">
+            Ilm Book Store Admin
+          </p>
+          <p className="text-xs text-[#525E57] mt-1">
+            Verifying administrator session...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (activePage === 'admin' && adminUser) {
+    return (
+      <ErrorBoundary>
+        <AdminDashboardPage
+          adminUser={adminUser}
+          storeConfig={storeConfig}
+          onStorefrontRefresh={async () => {
+            await Promise.all([loadSupabaseCatalog(), loadSupabaseStoreConfig()]);
+          }}
+          onSignOut={async () => {
+            await signOutSupabase();
+            setAdminUser(null);
+            setActivePage('admin-login');
+            window.history.replaceState(null, '', '/admin-login');
+            showToast('Signed out of Admin Portal');
+          }}
+          onBackToStore={() => handleNavigate('home')}
+        />
+      </ErrorBoundary>
+    );
+  }
 
   return (
     <ErrorBoundary>
@@ -565,9 +769,10 @@ export default function App() {
           storeConfig={storeConfig}
           cartCount={cartCount}
           wishlistCount={wishlistIds.length}
-          userEmail={firebaseUser?.email}
+          userEmail={supabaseCustomer?.email || firebaseUser?.email || adminUser?.email}
           isAdmin={isAdmin}
           activePage={activePage}
+          isNewArrivalsActive={activePage === 'catalog' && filters.newArrivalsOnly}
           onNavigate={handleNavigate}
           onOpenCart={() => setCartOpen(true)}
         />
@@ -586,7 +791,6 @@ export default function App() {
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
               onNavigate={handleNavigate}
-              onSubmitSourcing={handleSubmitSourcing}
               onSubscribeNewsletter={handleSubscribeNewsletter}
             />
           )}
@@ -621,7 +825,7 @@ export default function App() {
                 if (selectedBookId) void loadSelectedBook(selectedBookId);
                 void loadSupabaseCatalog();
               }}
-              isSignedIn={Boolean(authReady && firebaseUser)}
+              isSignedIn={isCustomerSignedIn}
               onSignIn={handleSignIn}
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
@@ -638,6 +842,17 @@ export default function App() {
             <AuthorsPage books={books} onNavigate={handleNavigate} />
           )}
 
+          {activePage === 'publishers-authors' && (
+            <PublishersAndAuthorsPage books={books} onNavigate={handleNavigate} />
+          )}
+
+          {activePage === 'contact' && (
+            <ContactPage
+              storeConfig={storeConfig}
+              onSubmitSourcing={handleSubmitSourcing}
+            />
+          )}
+
           {activePage === 'journal' && (
             <JournalPage
               books={books}
@@ -651,6 +866,7 @@ export default function App() {
               books={books}
               wishlistIds={wishlistIds}
               loading={catalogLoading}
+              isSignedIn={Boolean(supabaseCustomer)}
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
               onNavigate={handleNavigate}
@@ -663,7 +879,7 @@ export default function App() {
               cart={cart}
               storeConfig={storeConfig}
               userProfile={userProfile}
-              isSignedIn={Boolean(authReady && firebaseUser)}
+              isSignedIn={isCustomerSignedIn}
               onSignIn={handleSignIn}
               onPlaceOrder={handlePlaceOrder}
               onNavigate={(p) => handleNavigate(p)}
@@ -672,36 +888,79 @@ export default function App() {
 
           {activePage === 'account' && (
             <AccountPage
-              isSignedIn={Boolean(authReady && firebaseUser)}
+              isSignedIn={Boolean(supabaseCustomer || (authReady && firebaseUser))}
               isAdmin={isAdmin}
               userProfile={userProfile}
               orders={orders}
               sourcingRequests={sourcingRequests}
-              onSignIn={handleSignIn}
+              onSignInCustomer={async (email, password) => {
+                const { customer } = await signInCustomerWithPassword(email, password);
+                setSupabaseCustomer(customer);
+                await syncSupabaseSession();
+                showToast('Signed in to your customer account');
+              }}
+              onSignUpCustomer={async (params) => {
+                const res = await signUpCustomerWithPassword(params);
+                if (!res.needsEmailConfirmation && res.customer) {
+                  setSupabaseCustomer(res.customer);
+                  await syncSupabaseSession();
+                  showToast('Customer account created');
+                }
+                return { needsEmailConfirmation: res.needsEmailConfirmation };
+              }}
               onSignOut={handleSignOut}
               onSaveProfile={async (updates) => {
-                if (!firebaseUser || !userProfile) return;
-                await updateUserProfileInCloud(firebaseUser.uid, updates);
-                setUserProfile({ ...userProfile, ...updates });
+                if (supabaseCustomer) {
+                  const updated = await updateCustomerRecord(supabaseCustomer.id, {
+                    fullName: updates.displayName,
+                    phone: updates.phone,
+                  });
+                  setSupabaseCustomer(updated);
+                  window.localStorage.setItem(
+                    `ilm_customer_addr_${supabaseCustomer.id}`,
+                    JSON.stringify({
+                      address: updates.address,
+                      city: updates.city,
+                      state: updates.state,
+                      pincode: updates.pincode,
+                    }),
+                  );
+                }
+                if (firebaseUser) {
+                  await updateUserProfileInCloud(firebaseUser.uid, updates);
+                }
+                setUserProfile((prev) =>
+                  prev
+                    ? { ...prev, ...updates }
+                    : {
+                        uid: supabaseCustomer?.authUserId || firebaseUser?.uid || '',
+                        displayName: updates.displayName,
+                        email: supabaseCustomer?.email || firebaseUser?.email || '',
+                        phone: updates.phone,
+                        address: updates.address,
+                        city: updates.city,
+                        state: updates.state,
+                        pincode: updates.pincode,
+                        wishlistIds: [],
+                        createdAt: supabaseCustomer?.createdAt || new Date().toISOString(),
+                        updatedAt: new Date().toISOString(),
+                      },
+                );
               }}
               onNavigate={(p) => handleNavigate(p)}
             />
           )}
 
-          {activePage === 'admin' && (
-            <AdminDashboardPage
-              books={books}
-              orders={orders}
-              sourcingRequests={sourcingRequests}
-              storeConfig={storeConfig}
-              isAdmin={isAdmin}
-              userEmail={firebaseUser?.email}
-              onSignIn={handleSignIn}
-              onSaveBook={handleAdminSaveBook}
-              onDeleteBook={handleAdminDeleteBook}
-              onSaveStoreConfig={handleAdminSaveStoreConfig}
-              onUpdateOrderStatus={handleAdminUpdateOrderStatus}
-              onUpdateSourcingStatus={handleAdminUpdateSourcingStatus}
+          {(activePage === 'admin-login' || (activePage === 'admin' && !adminUser)) && (
+            <AdminLoginPage
+              onLoginSuccess={async (verifiedAdmin) => {
+                setAdminUser(verifiedAdmin);
+                setAdminAuthChecked(true);
+                setActivePage('admin');
+                window.history.replaceState(null, '', '/admin');
+                showToast(`Signed in as ${verifiedAdmin.fullName}`);
+              }}
+              onNavigateHome={() => handleNavigate('home')}
             />
           )}
         </div>
@@ -709,6 +968,7 @@ export default function App() {
         <Footer
           storeConfig={storeConfig}
           categories={categories}
+          isAdmin={isAdmin}
           onNavigate={handleNavigate}
         />
 

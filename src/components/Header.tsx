@@ -5,13 +5,12 @@ import {
   ChevronRight,
   Heart,
   Menu,
-  MessageCircle,
   Search,
   ShoppingBag,
   User,
   X,
 } from 'lucide-react';
-import { AUTHORS_DIRECTORY, PUBLISHERS_DIRECTORY } from '../data/catalog';
+import { resolveStoreCategories } from '../services/supabaseCatalogService';
 import type { AppPage, Book, CatalogFilters, Category, StoreConfig } from '../types';
 import { BookCoverArt } from './BookCoverArt';
 
@@ -25,6 +24,7 @@ interface HeaderProps {
   userEmail?: string | null;
   isAdmin: boolean;
   activePage: AppPage;
+  isNewArrivalsActive?: boolean;
   onNavigate: (page: AppPage, opts?: { bookId?: string; filters?: Partial<CatalogFilters> }) => void;
   onOpenCart: () => void;
 }
@@ -39,17 +39,43 @@ export const Header: React.FC<HeaderProps> = ({
   userEmail,
   isAdmin,
   activePage,
+  isNewArrivalsActive = false,
   onNavigate,
   onOpenCart,
 }) => {
   const [announcementIndex, setAnnouncementIndex] = useState(0);
   const [showAnnouncement, setShowAnnouncement] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [openDropdown, setOpenDropdown] = useState<'publishers' | 'authors' | 'english' | null>(null);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const dropdownTimerRef = useRef<number | null>(null);
+  const logoClickRef = useRef<{ count: number; lastClickAt: number }>({
+    count: 0,
+    lastClickAt: 0,
+  });
+
+  const handleLogoClick = () => {
+    const now = Date.now();
+    const { count, lastClickAt } = logoClickRef.current;
+    const nextCount = now - lastClickAt <= 700 ? count + 1 : 1;
+
+    if (nextCount >= 3) {
+      logoClickRef.current = { count: 0, lastClickAt: 0 };
+      onNavigate(isAdmin ? 'admin' : 'admin-login');
+      return;
+    }
+
+    logoClickRef.current = { count: nextCount, lastClickAt: now };
+    onNavigate('home');
+  };
+
+  const navCategories = useMemo(
+    () => resolveStoreCategories(categories),
+    [categories],
+  );
 
   const visibleAnnouncements = useMemo(() => {
     const filtered = storeConfig.announcements.filter((msg) =>
@@ -72,18 +98,6 @@ export const Header: React.FC<HeaderProps> = ({
     }
   }, [searchOpen]);
 
-  const kidsCategory = useMemo(
-    () =>
-      categories.find(
-        (c) =>
-          c.name.toLowerCase().includes('child') ||
-          c.name.toLowerCase().includes('kid') ||
-          c.slug.toLowerCase().includes('child') ||
-          c.slug.toLowerCase().includes('kid'),
-      ),
-    [categories],
-  );
-
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return books.slice(0, 5);
@@ -101,14 +115,14 @@ export const Header: React.FC<HeaderProps> = ({
       .slice(0, 6);
   }, [books, searchQuery]);
 
-  const handleOpenDropdown = (menu: 'publishers' | 'authors' | 'english') => {
+  const handleOpenCategories = () => {
     if (dropdownTimerRef.current) window.clearTimeout(dropdownTimerRef.current);
-    setOpenDropdown(menu);
+    setCategoriesOpen(true);
   };
 
-  const handleCloseDropdown = () => {
+  const handleCloseCategories = () => {
     dropdownTimerRef.current = window.setTimeout(() => {
-      setOpenDropdown(null);
+      setCategoriesOpen(false);
     }, 150);
   };
 
@@ -120,6 +134,13 @@ export const Header: React.FC<HeaderProps> = ({
 
   const currentAnnouncement =
     visibleAnnouncements[announcementIndex % visibleAnnouncements.length];
+
+  const isPublishersAuthorsActive =
+    activePage === 'publishers-authors' ||
+    activePage === 'publishers' ||
+    activePage === 'authors';
+
+  const isCategoriesActive = activePage === 'catalog' && !isNewArrivalsActive;
 
   return (
     <header className="sticky top-0 z-40 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-[#E4DFD5]">
@@ -174,6 +195,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label="Toggle navigation menu"
+            aria-expanded={mobileMenuOpen}
             className="lg:hidden p-2 -ml-2 text-[#1C2420] hover:text-[#144536]"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -181,7 +203,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             type="button"
-            onClick={() => onNavigate('home')}
+            onClick={handleLogoClick}
             className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#144536] rounded-sm"
           >
             {/* Geometric Mihrab + Open Book Mark */}
@@ -213,10 +235,10 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         </div>
 
-        {/* Center: Primary Single-Line Bookstore Links */}
+        {/* Center: Primary Five-Item Bookstore Navigation */}
         <nav
           aria-label="Main navigation"
-          className="hidden lg:flex items-center gap-5 xl:gap-6 text-[14px] font-medium text-[#37413C]"
+          className="hidden lg:flex items-center gap-6 xl:gap-8 text-[14px] font-medium text-[#37413C]"
         >
           <button
             type="button"
@@ -230,202 +252,54 @@ export const Header: React.FC<HeaderProps> = ({
             Home
           </button>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('catalog', { filters: { language: 'All', category: 'All' } })}
-            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
-              activePage === 'catalog'
-                ? 'border-[#144536] text-[#144536] font-semibold'
-                : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
-            }`}
-          >
-            All Books
-          </button>
-
-          {/* English Books with Categories Dropdown */}
+          {/* Categories Dropdown */}
           <div
             className="relative"
-            onMouseEnter={() => handleOpenDropdown('english')}
-            onMouseLeave={handleCloseDropdown}
+            onMouseEnter={handleOpenCategories}
+            onMouseLeave={handleCloseCategories}
           >
             <button
               type="button"
-              onClick={() =>
-                onNavigate('catalog', { filters: { language: 'English', category: 'All' } })
-              }
-              className="py-1 flex items-center gap-1 whitespace-nowrap shrink-0 border-b-2 border-transparent hover:text-[#144536] hover:border-[#C9A45C] transition-colors cursor-pointer"
+              aria-expanded={categoriesOpen}
+              aria-haspopup="menu"
+              onClick={() => setCategoriesOpen((prev) => !prev)}
+              className={`py-1 flex items-center gap-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+                isCategoriesActive
+                  ? 'border-[#144536] text-[#144536] font-semibold'
+                  : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
+              }`}
             >
-              <span>English Books</span>
+              <span>Categories</span>
               <ChevronDown className="h-3.5 w-3.5 opacity-70" />
             </button>
 
-            {openDropdown === 'english' && (
-              <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-[#E4DFD5] rounded-md shadow-lg p-3 z-50">
+            {categoriesOpen && (
+              <div
+                role="menu"
+                className="absolute left-0 top-full mt-1 w-64 bg-white border border-[#E4DFD5] rounded-md shadow-lg p-3 z-50"
+              >
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E7872] px-2 pb-2 border-b border-[#F0ECE3]">
-                  Browse Subjects
+                  Book Categories
                 </p>
-                <div className="mt-2 grid grid-cols-1 gap-0.5 max-h-72 overflow-y-auto">
-                  {catalogLoading ? (
-                    <p className="px-2 py-2 text-xs text-[#525E57]">Loading categories...</p>
-                  ) : categories.length === 0 ? (
-                    <p className="px-2 py-2 text-xs text-[#525E57]">No active categories yet.</p>
-                  ) : (
-                    categories.map((cat) => (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => {
-                          setOpenDropdown(null);
-                          onNavigate('catalog', {
-                            filters: { language: 'All', category: cat.name, categoryId: cat.id },
-                          });
-                        }}
-                        className="text-left px-2 py-1.5 text-sm text-[#1C2420] hover:bg-[#F5F2EB] hover:text-[#144536] rounded-sm transition-colors cursor-pointer"
-                      >
-                        {cat.name}
-                      </button>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              onNavigate('catalog', { filters: { language: 'Urdu', category: 'All' } })
-            }
-            className="py-1 whitespace-nowrap shrink-0 border-b-2 border-transparent hover:text-[#144536] hover:border-[#C9A45C] transition-colors cursor-pointer"
-          >
-            Urdu Books
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              onNavigate('catalog', {
-                filters: {
-                  language: 'All',
-                  category: kidsCategory?.name || "Children's Books",
-                  categoryId: kidsCategory?.id || 'All',
-                },
-              })
-            }
-            className="py-1 whitespace-nowrap shrink-0 border-b-2 border-transparent hover:text-[#144536] hover:border-[#C9A45C] transition-colors cursor-pointer"
-          >
-            Kids&apos; Books
-          </button>
-
-          {/* Publishers Dropdown */}
-          <div
-            className="relative"
-            onMouseEnter={() => handleOpenDropdown('publishers')}
-            onMouseLeave={handleCloseDropdown}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setOpenDropdown(null);
-                onNavigate('publishers');
-              }}
-              className={`py-1 flex items-center gap-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
-                activePage === 'publishers'
-                  ? 'border-[#144536] text-[#144536] font-semibold'
-                  : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
-              }`}
-            >
-              <span>Publishers</span>
-              <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-            </button>
-
-            {openDropdown === 'publishers' && (
-              <div className="absolute left-0 top-full mt-1 w-80 bg-white border border-[#E4DFD5] rounded-md shadow-lg p-3 z-50">
-                <div className="flex items-center justify-between px-2 pb-2 border-b border-[#F0ECE3]">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E7872]">
-                    Partner Publishers
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpenDropdown(null);
-                      onNavigate('publishers');
-                    }}
-                    className="text-xs font-semibold text-[#144536] hover:underline cursor-pointer"
-                  >
-                    View All
-                  </button>
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-1">
-                  {PUBLISHERS_DIRECTORY.slice(0, 10).map((pub) => (
-                    <button
-                      key={pub.name}
-                      type="button"
-                      onClick={() => {
-                        setOpenDropdown(null);
-                        onNavigate('catalog', { filters: { publisher: pub.name } });
-                      }}
-                      className="text-left px-2 py-1.5 text-xs text-[#1C2420] hover:bg-[#F5F2EB] hover:text-[#144536] rounded-sm truncate cursor-pointer"
-                    >
-                      {pub.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Authors Dropdown */}
-          <div
-            className="relative"
-            onMouseEnter={() => handleOpenDropdown('authors')}
-            onMouseLeave={handleCloseDropdown}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setOpenDropdown(null);
-                onNavigate('authors');
-              }}
-              className={`py-1 flex items-center gap-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
-                activePage === 'authors'
-                  ? 'border-[#144536] text-[#144536] font-semibold'
-                  : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
-              }`}
-            >
-              <span>Authors</span>
-              <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-            </button>
-
-            {openDropdown === 'authors' && (
-              <div className="absolute left-0 top-full mt-1 w-72 bg-white border border-[#E4DFD5] rounded-md shadow-lg p-3 z-50">
-                <div className="flex items-center justify-between px-2 pb-2 border-b border-[#F0ECE3]">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E7872]">
-                    Featured Scholars &amp; Writers
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpenDropdown(null);
-                      onNavigate('authors');
-                    }}
-                    className="text-xs font-semibold text-[#144536] hover:underline cursor-pointer"
-                  >
-                    Directory
-                  </button>
-                </div>
                 <div className="mt-2 grid grid-cols-1 gap-0.5">
-                  {AUTHORS_DIRECTORY.slice(0, 8).map((author) => (
+                  {navCategories.map((cat) => (
                     <button
-                      key={author.name}
+                      key={cat.id}
+                      role="menuitem"
                       type="button"
                       onClick={() => {
-                        setOpenDropdown(null);
-                        onNavigate('catalog', { filters: { author: author.name } });
+                        setCategoriesOpen(false);
+                        onNavigate('catalog', {
+                          filters: {
+                            language: 'All',
+                            category: cat.name,
+                            categoryId: cat.dbId || 'All',
+                          },
+                        });
                       }}
-                      className="text-left px-2 py-1.5 text-xs text-[#1C2420] hover:bg-[#F5F2EB] hover:text-[#144536] rounded-sm truncate cursor-pointer"
+                      className="text-left px-2 py-1.5 text-sm text-[#1C2420] hover:bg-[#F5F2EB] hover:text-[#144536] rounded-sm transition-colors cursor-pointer"
                     >
-                      {author.name}
+                      {cat.name}
                     </button>
                   ))}
                 </div>
@@ -436,13 +310,41 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('catalog', { filters: { newArrivalsOnly: true } })}
-            className="py-1 whitespace-nowrap shrink-0 border-b-2 border-transparent hover:text-[#144536] hover:border-[#C9A45C] transition-colors cursor-pointer"
+            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+              isNewArrivalsActive
+                ? 'border-[#144536] text-[#144536] font-semibold'
+                : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
+            }`}
           >
             New Arrivals
           </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('publishers-authors')}
+            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+              isPublishersAuthorsActive
+                ? 'border-[#144536] text-[#144536] font-semibold'
+                : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
+            }`}
+          >
+            Publishers &amp; Authors
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('contact')}
+            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+              activePage === 'contact'
+                ? 'border-[#144536] text-[#144536] font-semibold'
+                : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
+            }`}
+          >
+            Contact Us
+          </button>
         </nav>
 
-        {/* Right: Search, WhatsApp, Account, Wishlist, Cart */}
+        {/* Right: Search, Account, Wishlist, Cart */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <button
             type="button"
@@ -453,19 +355,6 @@ export const Header: React.FC<HeaderProps> = ({
             <Search className="h-4 w-4" />
             <span className="hidden xl:inline whitespace-nowrap">Search books...</span>
           </button>
-
-          <a
-            href={`https://wa.me/${storeConfig.whatsappNumber}?text=${encodeURIComponent(
-              'Assalamu Alaikum Ilm Book Store, I would like assistance ordering a book.',
-            )}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Order or ask on WhatsApp"
-            title="WhatsApp Support & Ordering"
-            className="hidden sm:flex h-10 w-10 items-center justify-center rounded-sm text-[#144536] hover:bg-[#EAE5DA] transition-colors"
-          >
-            <MessageCircle className="h-[18px] w-[18px]" />
-          </a>
 
           <button
             type="button"
@@ -611,65 +500,109 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
         <div className="lg:hidden border-t border-[#E4DFD5] bg-white px-4 py-4 space-y-1">
-          {[
-            { label: 'Home', action: () => onNavigate('home') },
-            {
-              label: 'All Books',
-              action: () => onNavigate('catalog', { filters: { language: 'All', category: 'All' } }),
-            },
-            {
-              label: 'English Books',
-              action: () =>
-                onNavigate('catalog', { filters: { language: 'English', category: 'All' } }),
-            },
-            {
-              label: 'Urdu Books (اردو کتب)',
-              action: () =>
-                onNavigate('catalog', { filters: { language: 'Urdu', category: 'All' } }),
-            },
-            {
-              label: "Kids' Books",
-              action: () =>
-                onNavigate('catalog', {
-                  filters: {
-                    language: 'All',
-                    category: kidsCategory?.name || "Children's Books",
-                    categoryId: kidsCategory?.id || 'All',
-                  },
-                }),
-            },
-            ...categories
-              .filter((cat) => cat.id !== kidsCategory?.id)
-              .map((cat) => ({
-                key: `cat-${cat.id}`,
-                label: cat.name,
-                action: () =>
-                  onNavigate('catalog', {
-                    filters: { language: 'All', category: cat.name, categoryId: cat.id },
-                  }),
-              })),
-            { label: 'Publishers', action: () => onNavigate('publishers') },
-            { label: 'Authors', action: () => onNavigate('authors') },
-            {
-              label: 'New Arrivals',
-              action: () => onNavigate('catalog', { filters: { newArrivalsOnly: true } }),
-            },
-            { label: 'Reading Guides & Blog', action: () => onNavigate('journal') },
-            { label: 'Account & Orders', action: () => onNavigate('account') },
-            { label: 'Demo Admin Dashboard', action: () => onNavigate('admin') },
-          ].map((item) => (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onNavigate('home');
+            }}
+            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${
+              activePage === 'home'
+                ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
+                : 'text-[#1C2420] hover:bg-[#F5F2EB]'
+            }`}
+          >
+            Home
+          </button>
+
+          <div>
             <button
-              key={'key' in item && item.key ? item.key : item.label}
               type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                item.action();
-              }}
-              className="w-full text-left px-3 py-2.5 text-sm font-medium text-[#1C2420] hover:bg-[#F5F2EB] rounded-sm"
+              onClick={() => setMobileCategoriesOpen((prev) => !prev)}
+              aria-expanded={mobileCategoriesOpen}
+              className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-sm ${
+                isCategoriesActive
+                  ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
+                  : 'text-[#1C2420] hover:bg-[#F5F2EB]'
+              }`}
             >
-              {item.label}
+              <span>Categories</span>
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${
+                  mobileCategoriesOpen ? 'rotate-180' : ''
+                }`}
+              />
             </button>
-          ))}
+
+            {mobileCategoriesOpen && (
+              <div className="pl-4 pr-2 py-1 space-y-0.5">
+                {navCategories.map((cat) => (
+                  <button
+                    key={`mobile-cat-${cat.id}`}
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onNavigate('catalog', {
+                        filters: {
+                          language: 'All',
+                          category: cat.name,
+                          categoryId: cat.dbId || 'All',
+                        },
+                      });
+                    }}
+                    className="w-full text-left px-3 py-2 text-sm text-[#1C2420] hover:bg-[#F5F2EB] rounded-sm"
+                  >
+                    {cat.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onNavigate('catalog', { filters: { newArrivalsOnly: true } });
+            }}
+            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${
+              isNewArrivalsActive
+                ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
+                : 'text-[#1C2420] hover:bg-[#F5F2EB]'
+            }`}
+          >
+            New Arrivals
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onNavigate('publishers-authors');
+            }}
+            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${
+              isPublishersAuthorsActive
+                ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
+                : 'text-[#1C2420] hover:bg-[#F5F2EB]'
+            }`}
+          >
+            Publishers &amp; Authors
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onNavigate('contact');
+            }}
+            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${
+              activePage === 'contact'
+                ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
+                : 'text-[#1C2420] hover:bg-[#F5F2EB]'
+            }`}
+          >
+            Contact Us
+          </button>
         </div>
       )}
     </header>

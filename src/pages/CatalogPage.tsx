@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { AlertCircle, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
+import { resolveStoreCategories } from '../services/supabaseCatalogService';
 import type { AppPage, Book, CatalogFilters, Category } from '../types';
 import { BookCard } from '../components/BookCard';
 
@@ -45,29 +46,32 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     return Array.from(set);
   }, [books, filters.language]);
 
-  const categoryOptions = useMemo(() => {
-    const seen = new Set<string>();
-    const list: Array<{ id: string; name: string }> = [{ id: 'All', name: 'All' }];
+  const resolvedCategories = useMemo(
+    () => resolveStoreCategories(categories),
+    [categories],
+  );
 
-    for (const cat of categories) {
-      if (!seen.has(cat.id)) {
-        seen.add(cat.id);
-        list.push({ id: cat.id, name: cat.name });
-      }
+  const categoryOptions = useMemo(() => {
+    const list: Array<{ id: string; dbId: string | null; name: string }> = [
+      { id: 'All', dbId: null, name: 'All' },
+    ];
+
+    for (const cat of resolvedCategories) {
+      list.push({ id: cat.id, dbId: cat.dbId, name: cat.name });
     }
 
     for (const b of books) {
       if (b.category && !list.some((c) => c.name.toLowerCase() === b.category.toLowerCase())) {
-        list.push({ id: b.categoryId || b.category, name: b.category });
+        list.push({ id: b.categoryId || b.category, dbId: b.categoryId || null, name: b.category });
       }
     }
 
     return list;
-  }, [books, categories]);
+  }, [books, resolvedCategories]);
 
   const selectedCategoryValue = useMemo(() => {
     if (filters.categoryId && filters.categoryId !== 'All') {
-      const match = categoryOptions.find((c) => c.id === filters.categoryId);
+      const match = categoryOptions.find((c) => c.dbId === filters.categoryId || c.id === filters.categoryId);
       if (match) return match.id;
     }
     if (filters.category && filters.category !== 'All') {
@@ -186,13 +190,34 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     });
   }, [books, effectiveSortBy, filters, hasBestsellerFlag, hasNewArrivalFlag]);
 
+  const selectedCategoryObj = useMemo(() => {
+    if (filters.categoryId && filters.categoryId !== 'All') {
+      const byDbId = resolvedCategories.find((c) => c.dbId === filters.categoryId);
+      if (byDbId) return byDbId;
+      const byRaw = categories.find((c) => c.id === filters.categoryId);
+      if (byRaw) return byRaw;
+    }
+    if (filters.category && filters.category !== 'All') {
+      const catLower = filters.category.toLowerCase();
+      return (
+        resolvedCategories.find(
+          (c) => c.name.toLowerCase() === catLower || c.slug.toLowerCase() === catLower,
+        ) ||
+        categories.find(
+          (c) => c.name.toLowerCase() === catLower || c.slug.toLowerCase() === catLower,
+        )
+      );
+    }
+    return undefined;
+  }, [categories, filters.category, filters.categoryId, resolvedCategories]);
+
   const activeHeading =
     filters.author !== 'All'
       ? `Books by ${filters.author}`
       : filters.publisher !== 'All'
         ? `${filters.publisher} Editions`
         : filters.category !== 'All'
-          ? filters.category
+          ? selectedCategoryObj?.name || filters.category
           : filters.language !== 'All'
             ? `${filters.language} Islamic Books`
             : filters.newArrivalsOnly
@@ -212,6 +237,11 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           <h1 className="mt-1 font-heading text-3xl sm:text-4xl font-bold text-[#1C2420]">
             {activeHeading}
           </h1>
+          {selectedCategoryObj?.description && (
+            <p className="mt-1.5 text-sm text-[#45504A] max-w-2xl">
+              {selectedCategoryObj.description}
+            </p>
+          )}
           <p className="mt-1.5 text-sm text-[#525E57] tabular-nums">
             {loading
               ? 'Loading catalog editions...'
@@ -306,7 +336,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               onChange={(e) => {
                 const chosen = categoryOptions.find((c) => c.id === e.target.value);
                 onUpdateFilters({
-                  categoryId: chosen?.id || 'All',
+                  categoryId: chosen?.dbId || 'All',
                   category: chosen?.name || 'All',
                 });
               }}
@@ -438,21 +468,37 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           ) : books.length === 0 ? (
             <div className="bg-white border border-[#E4DFD5] rounded-md p-12 text-center">
               <h2 className="font-heading text-xl font-bold text-[#1C2420]">
-                No books available yet
+                {filters.category !== 'All'
+                  ? `No books in ${selectedCategoryObj?.name || filters.category} yet`
+                  : filters.newArrivalsOnly
+                    ? 'No new arrivals available yet'
+                    : 'No books available yet'}
               </h2>
               <p className="mt-2 text-sm text-[#525E57]">
-                Our catalog currently has no active published books. Please check back shortly or
-                send a book sourcing request from the home page.
+                {filters.category !== 'All'
+                  ? 'Books assigned to this category will appear here once published.'
+                  : 'Our catalog currently has no active published books. Please check back shortly or reach out via Contact Us for book sourcing.'}
               </p>
-              {onRetry && (
-                <button
-                  type="button"
-                  onClick={onRetry}
-                  className="mt-5 h-10 px-5 bg-[#144536] text-white text-xs font-semibold rounded-sm hover:bg-[#0E3328] cursor-pointer"
-                >
-                  Refresh Catalog
-                </button>
-              )}
+              <div className="mt-5 flex flex-wrap justify-center gap-3">
+                {filters.category !== 'All' && (
+                  <button
+                    type="button"
+                    onClick={onResetFilters}
+                    className="h-10 px-5 bg-[#144536] text-white text-xs font-semibold rounded-sm hover:bg-[#0E3328] cursor-pointer"
+                  >
+                    View All Books
+                  </button>
+                )}
+                {onRetry && (
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="h-10 px-5 bg-white border border-[#D8D1C4] text-[#1C2420] text-xs font-semibold rounded-sm hover:border-[#144536] cursor-pointer"
+                  >
+                    Refresh Catalog
+                  </button>
+                )}
+              </div>
             </div>
           ) : filteredBooks.length === 0 ? (
             <div className="bg-white border border-[#E4DFD5] rounded-md p-12 text-center">

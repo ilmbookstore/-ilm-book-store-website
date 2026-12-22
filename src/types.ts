@@ -48,6 +48,8 @@ export interface Book {
   ratingCount?: number;
   isBestseller?: boolean;
   isNewArrival?: boolean;
+  isFeatured?: boolean;
+  newArrivalOrder?: number;
   isFeaturedQuran?: boolean;
   isActive?: boolean;
   imageUrl?: string | null;
@@ -63,7 +65,8 @@ export interface StoreConfig {
   freeShippingThreshold: number;
   whatsappNumber: string;
   storeEmail: string;
-  updatedAt: string;
+  showNewArrivals?: boolean;
+  updatedAt?: string;
 }
 
 export interface CartItem {
@@ -182,11 +185,14 @@ export type AppPage =
   | 'book'
   | 'publishers'
   | 'authors'
+  | 'publishers-authors'
+  | 'contact'
   | 'journal'
   | 'wishlist'
   | 'checkout'
   | 'account'
-  | 'admin';
+  | 'admin'
+  | 'admin-login';
 
 export interface CatalogFilters {
   search: string;
@@ -199,4 +205,79 @@ export interface CatalogFilters {
   bestsellersOnly: boolean;
   inStockOnly: boolean;
   sortBy: 'featured' | 'price-asc' | 'price-desc' | 'rating' | 'newest';
+}
+
+export interface AdminUser {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  role: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface CustomerRecord {
+  id: string;
+  authUserId: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  createdAt: string;
+}
+
+export interface AdminOrderItemRecord {
+  id: string;
+  bookId: string;
+  bookTitle: string;
+  bookImageUrl?: string | null;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface AdminOrderRecord {
+  id: string;
+  orderNumber: string;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  orderStatus: string;
+  paymentStatus: string;
+  totalAmount: number;
+  shippingAddress: Record<string, unknown> | string | null;
+  createdAt: string;
+  items: AdminOrderItemRecord[];
+}
+
+export interface AdminCustomerSummary extends CustomerRecord {
+  orderCount: number;
+  totalSpent: number;
+  lastOrderAt?: string | null;
+}
+
+export interface AdminWishlistRecord {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  bookId: string;
+  bookTitle: string;
+  bookAuthor: string;
+  bookPrice: number;
+  bookImageUrl?: string | null;
+  createdAt: string;
+}
+
+export interface AdminCartRecord {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  bookId: string;
+  bookTitle: string;
+  bookPrice: number;
+  bookImageUrl?: string | null;
+  quantity: number;
+  updatedAt: string;
 }

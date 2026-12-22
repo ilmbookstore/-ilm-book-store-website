@@ -1,29 +1,22 @@
 import React from 'react';
 import { Mail, MapPin, MessageCircle, ShieldCheck } from 'lucide-react';
+import { resolveStoreCategories } from '../services/supabaseCatalogService';
 import type { AppPage, CatalogFilters, Category, StoreConfig } from '../types';
 
 interface FooterProps {
   storeConfig: StoreConfig;
   categories?: Category[];
+  isAdmin?: boolean;
   onNavigate: (page: AppPage, opts?: { filters?: Partial<CatalogFilters> }) => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   storeConfig,
   categories = [],
+  isAdmin = false,
   onNavigate,
 }) => {
-  const kidsCategory = categories.find(
-    (c) =>
-      c.name.toLowerCase().includes('child') ||
-      c.name.toLowerCase().includes('kid') ||
-      c.slug.toLowerCase().includes('child') ||
-      c.slug.toLowerCase().includes('kid'),
-  );
-  const quranCategory = categories.find(
-    (c) => c.name.toLowerCase().includes('quran') || c.slug.toLowerCase().includes('quran'),
-  );
-  const dynamicCategories = categories.slice(0, 3);
+  const footerCategories = resolveStoreCategories(categories);
   return (
     <footer className="bg-[#14251F] text-[#E6E2D8] border-t border-[#243B32]">
       <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-14">
@@ -94,58 +87,25 @@ export const Footer: React.FC<FooterProps> = ({
                   Urdu Books (اردو کتب)
                 </button>
               </li>
-              {dynamicCategories.length > 0 ? (
-                dynamicCategories.map((cat) => (
-                  <li key={cat.id}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigate('catalog', {
-                          filters: { language: 'All', category: cat.name, categoryId: cat.id },
-                        })
-                      }
-                      className="hover:text-white transition-colors cursor-pointer"
-                    >
-                      {cat.name}
-                    </button>
-                  </li>
-                ))
-              ) : (
-                <>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigate('catalog', {
-                          filters: {
-                            category: kidsCategory?.name || "Children's Books",
-                            categoryId: kidsCategory?.id || 'All',
-                          },
-                        })
-                      }
-                      className="hover:text-white transition-colors cursor-pointer"
-                    >
-                      Children’s Books &amp; Activities
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onNavigate('catalog', {
-                          filters: {
-                            category: quranCategory?.name || 'Quran & Tafsir',
-                            categoryId: quranCategory?.id || 'All',
-                          },
-                        })
-                      }
-                      className="hover:text-white transition-colors cursor-pointer"
-                    >
-                      Quran &amp; Tafsir Editions
-                    </button>
-                  </li>
-                </>
-              )}
+              {footerCategories.map((cat) => (
+                <li key={cat.id}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigate('catalog', {
+                        filters: {
+                          language: 'All',
+                          category: cat.name,
+                          categoryId: cat.dbId || 'All',
+                        },
+                      })
+                    }
+                    className="hover:text-white transition-colors cursor-pointer"
+                  >
+                    {cat.name}
+                  </button>
+                </li>
+              ))}
               <li>
                 <button
                   type="button"
@@ -164,6 +124,15 @@ export const Footer: React.FC<FooterProps> = ({
               Publishers &amp; Authors
             </h3>
             <ul className="space-y-2.5 text-sm text-[#C4CCC7]">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('publishers-authors')}
+                  className="hover:text-white transition-colors cursor-pointer"
+                >
+                  Publishers &amp; Authors
+                </button>
+              </li>
               <li>
                 <button
                   type="button"
@@ -263,11 +232,20 @@ export const Footer: React.FC<FooterProps> = ({
               <li>
                 <button
                   type="button"
-                  onClick={() => onNavigate('admin')}
+                  onClick={() => onNavigate('contact')}
+                  className="hover:text-white transition-colors cursor-pointer"
+                >
+                  Contact &amp; Book Sourcing
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(isAdmin ? 'admin' : 'admin-login')}
                   className="inline-flex items-center gap-1.5 text-[#D9BC7A] hover:text-white transition-colors cursor-pointer"
                 >
                   <ShieldCheck className="h-4 w-4" />
-                  <span>Demo Admin Dashboard</span>
+                  <span>{isAdmin ? 'Admin Dashboard' : 'Admin Login'}</span>
                 </button>
               </li>
             </ul>

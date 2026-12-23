@@ -147,18 +147,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                   Browse Collections
                 </a>
               </div>
-
-              <div className="mt-8 pt-6 border-t border-[#E4DFD5] flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#525E57]">
-                <span>English, Urdu &amp; Arabic Editions</span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {books.length > 0
-                    ? `${books.length} Curated ${books.length === 1 ? 'Title' : 'Titles'} Available`
-                    : 'Authentic Publisher Editions'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>Delivery Across India</span>
-              </div>
             </div>
 
             <div className="lg:col-span-6">
@@ -184,7 +172,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div>
                 <p className="text-sm font-semibold text-[#1C2420]">Trusted Publishers</p>
                 <p className="text-xs text-[#525E57]">
-                  Kube, Turath, White Thread &amp; Manshurat
+                  Goodword, Kube, Darussalam &amp; Zanjabeel
                 </p>
               </div>
             </div>
@@ -342,9 +330,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section className="bg-white border-b border-[#E4DFD5] py-14 lg:py-16">
         <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
           <div
-            className={`grid grid-cols-1 lg:grid-cols-12 gap-8 items-center ${
-              !loading && quranBooks.length > 0 ? 'mb-10' : ''
-            }`}
+            className={`grid grid-cols-1 lg:grid-cols-12 gap-8 items-center ${!loading && quranBooks.length > 0 ? 'mb-10' : ''
+              }`}
           >
             <div className="lg:col-span-6">
               <p className="font-arabic text-xl text-[#144536] mb-2" dir="rtl" lang="ar">
@@ -525,9 +512,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {faq.question}
                   </span>
                   <ChevronDown
-                    className={`h-4 w-4 text-[#525E57] shrink-0 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180' : ''
-                    }`}
+                    className={`h-4 w-4 text-[#525E57] shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''
+                      }`}
                   />
                 </button>
                 {isOpen && (

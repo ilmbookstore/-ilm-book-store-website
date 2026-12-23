@@ -671,154 +671,102 @@ export const INITIAL_BOOKS: Book[] = [
 
 export const PUBLISHERS_DIRECTORY: PublisherInfo[] = [
   {
-    name: 'Kube Publishing',
-    origin: 'International',
-    specialty: 'Contemporary Islamic Thought, Quran & Children’s Books',
-    description:
-      'Renowned UK-based Islamic publisher known for accessible English translations, modern scholarship, and beautifully illustrated children’s titles.',
+    name: 'Goodword Books',
+    origin: 'Indian',
+    specialty: 'Children’s Islamic Books & Quran Stories',
+    description: '',
   },
   {
-    name: 'Turath Publishing',
+    name: 'Kube Publishing Ltd',
     origin: 'International',
-    specialty: 'Classical Texts, Tafsir & Spiritual Works',
-    description:
-      'Dedicated to preserving classical Islamic scholarship in finely bound hardcover editions and authoritative translations.',
-  },
-  {
-    name: 'White Thread Press',
-    origin: 'International',
-    specialty: 'Hanafi Fiqh, Seerah & Sacred Knowledge',
-    description:
-      'Academic and community publishing house founded by Shaykh Abdur-Rahman Ibn Yusuf Mangera focusing on verified traditional scholarship.',
-  },
-  {
-    name: 'Imam Ghazali Publishing',
-    origin: 'International',
-    specialty: 'Ihya Ulum al-Din & Classical Spirituality',
-    description:
-      'Specializing in faithful, annotated translations of Imam Abu Hamid al-Ghazali and classical works on tazkiyah.',
+    specialty: 'Children’s Learning, Manners & Islamic Classics',
+    description: '',
   },
   {
     name: 'Darussalam',
     origin: 'International',
-    specialty: 'Bilingual Hadith Collections & Pocket Duas',
-    description:
-      'Global Islamic publisher producing durable bilingual editions of Sahih Hadith compilations and daily supplication guides.',
+    specialty: 'Tafsir, Hadith & Authentic Islamic Editions',
+    description: '',
   },
   {
-    name: 'An Nasihah Publications',
+    name: 'Farid Book Depot',
+    origin: 'Indian',
+    specialty: 'Multi-Volume Tafsir & Classical Islamic Works',
+    description: '',
+  },
+  {
+    name: 'Islamic Publications',
     origin: 'International',
-    specialty: 'Structured Islamic Curriculum for Children',
-    description:
-      'Trusted by educators and homeschooling parents for graded Islamic studies textbooks and activity workbooks.',
+    specialty: 'Quranic Exegesis & Islamic Thought',
+    description: '',
   },
   {
-    name: 'Manshurat Publishers',
-    origin: 'Indian',
-    specialty: 'Classical & Modern Urdu Islamic Literature',
-    description:
-      'Celebrated South Asian publishing house preserving Urdu Seerah, history, and literary classics.',
+    name: 'Ilm-o-Irfan Publishers',
+    origin: 'International',
+    specialty: 'Urdu Islamic Fiction & Literature',
+    description: '',
   },
   {
-    name: 'Markazi Maktaba Islami',
-    origin: 'Indian',
-    specialty: 'Urdu Tafsir, Hadith & Family Reading',
-    description:
-      'Long-standing New Delhi publisher offering affordable, authentic Urdu and Hindi Islamic editions across India.',
-  },
-  {
-    name: 'Huda Publications',
-    origin: 'Indian',
-    specialty: 'Urdu Self-Development & Youth Guidance',
-    description:
-      'Contemporary Indian publisher bridging timeless Islamic principles with practical Urdu personal development titles.',
-  },
-  {
-    name: 'White Dot Publishers',
-    origin: 'Indian',
-    specialty: 'Children’s Urdu & English Storybooks',
-    description:
-      'Indian publishing imprint crafting engaging storybooks and character-building literature for young Muslim readers.',
-  },
-  {
-    name: 'Pharos Media',
-    origin: 'Indian',
-    specialty: 'South Asian History, Urdu Classics & Thought',
-    description:
-      'New Delhi-based publisher specializing in historical works, classic translations, and intellectual essays.',
-  },
-  {
-    name: 'Idara Impex',
-    origin: 'Indian',
-    specialty: 'Islamic Jurisprudence, Finance & Household Volumes',
-    description:
-      'Historic Delhi publishing house supplying essential Urdu and English scholarly works across India.',
+    name: 'Zanjabeel',
+    origin: 'International',
+    specialty: 'Contemporary Urdu Novels & Literary Editions',
+    description: '',
   },
 ];
 
 export const AUTHORS_DIRECTORY: AuthorInfo[] = [
   {
-    name: 'Imam al-Ghazali',
-    arabicOrUrduName: 'الإمام أبو حامد الغزالي',
-    era: 'Classical Scholar (1058–1111 CE)',
-    bio: 'Hujjat al-Islam Imam al-Ghazali authored Ihya Ulum al-Din, shaping centuries of Islamic ethics, spiritual psychology, and inward purification.',
-    featuredTopics: ['Spirituality', 'Ethics', 'Purification of the Heart'],
+    name: 'Sr. Nafees Khan',
+    era: 'Children’s Author',
+    bio: '',
+    featuredTopics: [],
   },
   {
-    name: 'Dr. Omar Suleiman',
-    era: 'Contemporary Scholar & Author',
-    bio: 'Founder of Yaqeen Institute and author of deeply accessible reflections on Hadith, angels, prayer, and spiritual resilience.',
-    featuredTopics: ['Spirituality', 'Hadith', 'Everyday Faith'],
+    name: 'Saniyasnain Khan',
+    era: 'Children’s & Islamic Author',
+    bio: '',
+    featuredTopics: [],
   },
   {
-    name: 'Yasmin Mogahed',
-    era: 'Contemporary Writer & Educator',
-    bio: 'Internationally read author of Reclaim Your Heart, focusing on emotional healing, resilience, and spiritual attachment.',
-    featuredTopics: ['Self-Development', 'Emotional Healing'],
+    name: 'Noorah Kathryn Abdullah',
+    era: 'Children’s Author & Illustrator',
+    bio: '',
+    featuredTopics: [],
   },
   {
-    name: 'Dr. Mustafa Khattab',
-    era: 'Quran Translator & Scholar',
-    bio: 'Translator of The Clear Quran, praised by scholars and readers worldwide for clarity, accuracy, and natural English flow.',
-    featuredTopics: ['Quran & Tafsir'],
+    name: 'Imam Ibn Kathir',
+    arabicOrUrduName: 'الإمام ابن كثير',
+    era: 'Classical Mufassir & Historian',
+    bio: '',
+    featuredTopics: [],
   },
   {
-    name: 'Mufti Taqi Usmani',
-    arabicOrUrduName: 'مفتی تقی عثمانی',
-    era: 'Contemporary Jurist & Scholar',
-    bio: 'Leading authority in Islamic jurisprudence, Quranic commentary, and ethical Islamic finance across South Asia and globally.',
-    featuredTopics: ['Fiqh & Aqeedah', 'Islamic Finance'],
+    name: "Shaykh Abdur-Rahman ibn Nasir As-Sa'di",
+    arabicOrUrduName: 'الشيخ عبد الرحمن السعدي',
+    era: 'Quran Commentator & Scholar',
+    bio: '',
+    featuredTopics: [],
   },
   {
-    name: 'Dr. Yasir Qadhi',
-    era: 'Scholar & Historian',
-    bio: 'Academic and author specializing in Quranic sciences, Seerah, and classical Islamic theology for contemporary readers.',
-    featuredTopics: ['Quran & Tafsir', 'Seerah & History'],
+    name: 'Mufti Muhammad Shafi',
+    arabicOrUrduName: 'مفتی محمد شفیع عثمانی',
+    era: 'Scholar & Mufassir',
+    bio: '',
+    featuredTopics: [],
   },
   {
-    name: 'Dr. Haifa Younis',
-    era: 'Educator & Author',
-    bio: 'Founder of Jannah Institute, writing heartfelt works on inner peace, Quranic reflection, and spiritual well-being.',
-    featuredTopics: ['Self-Development', 'Spirituality'],
+    name: "Syed Abul A'la Maududi",
+    arabicOrUrduName: 'سید ابوالاعلیٰ مودودی',
+    era: 'Scholar & Mufassir',
+    bio: '',
+    featuredTopics: [],
   },
   {
-    name: 'Qasim Ali Shah',
-    arabicOrUrduName: 'قاسم علی شاہ',
-    era: 'Urdu Author & Mentor',
-    bio: 'Widely read Urdu writer and educator inspiring youth across South Asia in discipline, leadership, and purpose.',
-    featuredTopics: ['Urdu Literature', 'Self-Development'],
-  },
-  {
-    name: 'Shaykh Dr. Abdur-Rahman Ibn Yusuf Mangera',
-    era: 'Scholar & Translator',
-    bio: 'Founder of White Thread Press, bridging traditional Hanafi jurisprudence and spiritual texts with rigorous English scholarship.',
-    featuredTopics: ['Fiqh & Aqeedah', 'Hadith'],
-  },
-  {
-    name: 'Farhat Amin',
-    era: 'Children’s Author & Educator',
-    bio: 'Author of practical workbooks and family guides nurturing Islamic identity and confidence in young readers.',
-    featuredTopics: ["Children's Books"],
+    name: 'Nimra Ahmed',
+    arabicOrUrduName: 'نمرہ احمد',
+    era: 'Urdu Novelist',
+    bio: '',
+    featuredTopics: [],
   },
 ];
 

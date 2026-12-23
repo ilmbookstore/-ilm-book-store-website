@@ -155,33 +155,33 @@ export const Footer: React.FC<FooterProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    onNavigate('catalog', { filters: { publisher: 'Kube Publishing' } })
+                    onNavigate('catalog', { filters: { publisher: 'Goodword Books' } })
                   }
                   className="hover:text-white transition-colors cursor-pointer"
                 >
-                  Kube Publishing
+                  Goodword Books
                 </button>
               </li>
               <li>
                 <button
                   type="button"
                   onClick={() =>
-                    onNavigate('catalog', { filters: { publisher: 'Turath Publishing' } })
+                    onNavigate('catalog', { filters: { publisher: 'Kube Publishing Ltd' } })
                   }
                   className="hover:text-white transition-colors cursor-pointer"
                 >
-                  Turath Publishing
+                  Kube Publishing Ltd
                 </button>
               </li>
               <li>
                 <button
                   type="button"
                   onClick={() =>
-                    onNavigate('catalog', { filters: { publisher: 'Manshurat Publishers' } })
+                    onNavigate('catalog', { filters: { publisher: 'Darussalam' } })
                   }
                   className="hover:text-white transition-colors cursor-pointer"
                 >
-                  Manshurat Publishers
+                  Darussalam
                 </button>
               </li>
               <li>

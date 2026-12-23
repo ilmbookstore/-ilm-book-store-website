@@ -105,8 +105,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     return ['All', ...Array.from(set).sort()];
   }, [books, filters.author]);
 
-  const hasNewArrivalFlag = useMemo(() => books.some((b) => b.isNewArrival !== undefined), [books]);
-  const hasBestsellerFlag = useMemo(() => books.some((b) => b.isBestseller !== undefined), [books]);
+  const hasNewArrivalFlag = useMemo(() => books.some((b) => Boolean(b.isNewArrival)), [books]);
+  const hasBestsellerFlag = useMemo(() => books.some((b) => Boolean(b.isBestseller)), [books]);
   const hasRatingData = useMemo(
     () => books.some((b) => (b.ratingCount ?? 0) > 0 && (b.ratingAvg ?? 0) > 0),
     [books],
@@ -151,7 +151,12 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           return false;
         }
       }
-      if (filters.publisher !== 'All' && b.publisher !== filters.publisher) return false;
+      if (
+        filters.publisher !== 'All' &&
+        b.publisher.trim().toLowerCase() !== filters.publisher.trim().toLowerCase()
+      ) {
+        return false;
+      }
       if (
         filters.author !== 'All' &&
         !b.author.toLowerCase().includes(filters.author.toLowerCase())

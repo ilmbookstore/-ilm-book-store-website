@@ -17,31 +17,31 @@ const TARGET_DEMO_CATEGORIES: Array<{
   fallbackImage: string;
   matchTerms: string[];
 }> = [
-  {
-    name: 'Children Islamic Books',
-    slug: 'children-islamic-books',
-    fallbackImage: STORE_IMAGES.kidsBooks,
-    matchTerms: ['children islamic books', 'children', 'kids'],
-  },
-  {
-    name: 'Prophets Stories',
-    slug: 'prophets-stories',
-    fallbackImage: STORE_IMAGES.readingGuide,
-    matchTerms: ['prophets stories', 'prophet'],
-  },
-  {
-    name: 'Quran Tafseer',
-    slug: 'quran-tafseer',
-    fallbackImage: STORE_IMAGES.quranTafsir,
-    matchTerms: ['quran tafseer', 'quran & tafsir', 'quran'],
-  },
-  {
-    name: 'Urdu Novels',
-    slug: 'urdu-novels',
-    fallbackImage: STORE_IMAGES.urduBooks,
-    matchTerms: ['urdu novels', 'urdu literature', 'urdu'],
-  },
-];
+    {
+      name: 'Children Islamic Books',
+      slug: 'children-islamic-books',
+      fallbackImage: STORE_IMAGES.kidsBooks,
+      matchTerms: ['children islamic books', 'children', 'kids'],
+    },
+    {
+      name: 'Prophets Stories',
+      slug: 'prophets-stories',
+      fallbackImage: STORE_IMAGES.readingGuide,
+      matchTerms: ['prophets stories', 'prophet'],
+    },
+    {
+      name: 'Quran Tafseer',
+      slug: 'quran-tafseer',
+      fallbackImage: STORE_IMAGES.quranTafsir,
+      matchTerms: ['quran tafseer', 'quran & tafsir', 'quran'],
+    },
+    {
+      name: 'Urdu Novels',
+      slug: 'urdu-novels',
+      fallbackImage: STORE_IMAGES.urduBooks,
+      matchTerms: ['urdu novels', 'urdu literature', 'urdu'],
+    },
+  ];
 
 export function resolveStoreCategories(dbCategories: Category[]): StoreCategoryItem[] {
   if (dbCategories.length === 0) {

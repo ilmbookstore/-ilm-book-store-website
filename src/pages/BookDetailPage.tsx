@@ -172,10 +172,12 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
     book.originalPrice > book.price
       ? Math.round(((book.originalPrice - book.price) / book.originalPrice) * 100)
       : 0;
+  const hasPrice = book.price > 0;
   const inStock = book.stock > 0;
+  const canOrder = hasPrice && inStock;
 
   const handleAdd = () => {
-    if (!inStock) return;
+    if (!canOrder) return;
     onAddToCart(book, qty);
     setAddedNotice(true);
     setTimeout(() => setAddedNotice(false), 1500);
@@ -304,8 +306,20 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                   </span>
                 </>
               )}
-              <span className={`font-semibold ${inStock ? 'text-[#144536]' : 'text-[#8C2D2D]'}`}>
-                {inStock ? `In Stock (${book.stock} available)` : 'Currently Out of Stock'}
+              <span
+                className={`font-semibold ${
+                  !hasPrice
+                    ? 'text-[#8E6A1C]'
+                    : inStock
+                    ? 'text-[#144536]'
+                    : 'text-[#8C2D2D]'
+                }`}
+              >
+                {!hasPrice
+                  ? 'Pricing & stock pending admin update'
+                  : inStock
+                  ? `In Stock (${book.stock} available)`
+                  : 'Currently Out of Stock'}
               </span>
             </div>
           </div>
@@ -313,18 +327,26 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
           {/* Pricing Block */}
           <div className="p-5 bg-white border border-[#E4DFD5] rounded-md space-y-4">
             <div className="flex items-baseline gap-3 tabular-nums">
-              <span className="text-3xl font-bold text-[#1C2420]">
-                ₹{book.price.toLocaleString('en-IN')}
-              </span>
-              {book.originalPrice > book.price && (
+              {hasPrice ? (
                 <>
-                  <span className="text-base text-[#6E7872] line-through">
-                    ₹{book.originalPrice.toLocaleString('en-IN')}
+                  <span className="text-3xl font-bold text-[#1C2420]">
+                    ₹{book.price.toLocaleString('en-IN')}
                   </span>
-                  <span className="text-xs font-semibold text-[#144536]">
-                    Save {discountPercent}%
-                  </span>
+                  {book.originalPrice > book.price && (
+                    <>
+                      <span className="text-base text-[#6E7872] line-through">
+                        ₹{book.originalPrice.toLocaleString('en-IN')}
+                      </span>
+                      <span className="text-xs font-semibold text-[#144536]">
+                        Save {discountPercent}%
+                      </span>
+                    </>
+                  )}
                 </>
+              ) : (
+                <span className="text-sm font-semibold text-[#525E57]">
+                  Price &amp; stock pending admin completion — enquire on WhatsApp for current edition availability.
+                </span>
               )}
             </div>
 
@@ -334,7 +356,7 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                   type="button"
                   onClick={() => setQty((q) => Math.max(1, q - 1))}
                   aria-label="Decrease quantity"
-                  disabled={!inStock || qty <= 1}
+                  disabled={!canOrder || qty <= 1}
                   className="px-3 h-full text-[#525E57] hover:text-[#1C2420]"
                 >
                   <Minus className="h-4 w-4" />
@@ -344,7 +366,7 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
                   type="button"
                   onClick={() => setQty((q) => Math.min(Math.max(1, book.stock), q + 1))}
                   aria-label="Increase quantity"
-                  disabled={!inStock || qty >= book.stock}
+                  disabled={!canOrder || qty >= book.stock}
                   className="px-3 h-full text-[#525E57] hover:text-[#1C2420]"
                 >
                   <Plus className="h-4 w-4" />
@@ -354,12 +376,18 @@ export const BookDetailPage: React.FC<BookDetailPageProps> = ({
               <button
                 type="button"
                 onClick={handleAdd}
-                disabled={!inStock}
+                disabled={!canOrder}
                 className="flex-1 min-w-[180px] h-11 px-6 bg-[#144536] text-white text-sm font-semibold rounded-sm hover:bg-[#0E3328] disabled:bg-[#E4DFD5] disabled:text-[#6E7872] inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <ShoppingBag className="h-4 w-4" />
                 <span>
-                  {!inStock ? 'Out of Stock' : addedNotice ? 'Added to Cart' : 'Add to Cart'}
+                  {!hasPrice
+                    ? 'Pending Price Update'
+                    : !inStock
+                    ? 'Out of Stock'
+                    : addedNotice
+                    ? 'Added to Cart'
+                    : 'Add to Cart'}
                 </span>
               </button>
 

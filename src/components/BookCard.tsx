@@ -26,11 +26,13 @@ export const BookCard: React.FC<BookCardProps> = ({
       ? Math.round(((book.originalPrice - book.price) / book.originalPrice) * 100)
       : 0;
 
+  const hasPrice = book.price > 0;
   const inStock = book.stock > 0;
+  const canOrder = hasPrice && inStock;
 
   const handleAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!inStock) return;
+    if (!canOrder) return;
     onAddToCart(book, qty);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1200);
@@ -127,21 +129,35 @@ export const BookCard: React.FC<BookCardProps> = ({
           )}
           <span
             className={`font-medium shrink-0 ${
-              inStock ? 'text-[#144536]' : 'text-[#8C2D2D]'
+              !hasPrice ? 'text-[#8E6A1C]' : inStock ? 'text-[#144536]' : 'text-[#8C2D2D]'
             }`}
           >
-            {inStock ? (book.stock <= 5 ? `Only ${book.stock} left` : 'In stock') : 'Out of stock'}
+            {!hasPrice
+              ? 'Pending update'
+              : inStock
+              ? book.stock <= 5
+                ? `Only ${book.stock} left`
+                : 'In stock'
+              : 'Out of stock'}
           </span>
         </div>
 
         {/* Price Row */}
         <div className="mt-3 pt-3 border-t border-[#F0ECE3] flex items-baseline gap-2 tabular-nums">
-          <span className="text-lg font-bold text-[#1C2420]">
-            ₹{book.price.toLocaleString('en-IN')}
-          </span>
-          {book.originalPrice > book.price && (
-            <span className="text-xs text-[#6E7872] line-through">
-              ₹{book.originalPrice.toLocaleString('en-IN')}
+          {hasPrice ? (
+            <>
+              <span className="text-lg font-bold text-[#1C2420]">
+                ₹{book.price.toLocaleString('en-IN')}
+              </span>
+              {book.originalPrice > book.price && (
+                <span className="text-xs text-[#6E7872] line-through">
+                  ₹{book.originalPrice.toLocaleString('en-IN')}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-xs font-semibold text-[#525E57]">
+              Price pending admin completion
             </span>
           )}
         </div>
@@ -153,7 +169,7 @@ export const BookCard: React.FC<BookCardProps> = ({
               type="button"
               onClick={() => setQty((prev) => Math.max(1, prev - 1))}
               aria-label="Decrease quantity"
-              disabled={!inStock || qty <= 1}
+              disabled={!canOrder || qty <= 1}
               className="px-2 h-full text-[#525E57] hover:text-[#1C2420] disabled:opacity-40"
             >
               <Minus className="h-3.5 w-3.5" />
@@ -165,7 +181,7 @@ export const BookCard: React.FC<BookCardProps> = ({
               type="button"
               onClick={() => setQty((prev) => Math.min(Math.max(1, book.stock), prev + 1))}
               aria-label="Increase quantity"
-              disabled={!inStock || qty >= book.stock}
+              disabled={!canOrder || qty >= book.stock}
               className="px-2 h-full text-[#525E57] hover:text-[#1C2420] disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -175,9 +191,9 @@ export const BookCard: React.FC<BookCardProps> = ({
           <button
             type="button"
             onClick={handleAdd}
-            disabled={!inStock}
+            disabled={!canOrder}
             className={`flex-1 h-10 px-3 rounded-sm text-xs font-semibold tracking-wide flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              !inStock
+              !canOrder
                 ? 'bg-[#E5E0D8] text-[#6E7872] cursor-not-allowed'
                 : justAdded
                   ? 'bg-[#0E3328] text-white'
@@ -185,7 +201,15 @@ export const BookCard: React.FC<BookCardProps> = ({
             }`}
           >
             <ShoppingBag className="h-3.5 w-3.5" />
-            <span>{!inStock ? 'Unavailable' : justAdded ? 'Added' : 'Add to Cart'}</span>
+            <span>
+              {!hasPrice
+                ? 'Price Pending'
+                : !inStock
+                ? 'Unavailable'
+                : justAdded
+                ? 'Added'
+                : 'Add to Cart'}
+            </span>
           </button>
         </div>
       </div>

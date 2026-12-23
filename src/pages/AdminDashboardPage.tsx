@@ -1454,7 +1454,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   <img
                                     src={book.imageUrl}
                                     alt={book.title}
-                                    className="w-11 h-14 object-cover rounded-lg border border-[#E4DFD5] shrink-0"
+                                    className="w-11 h-14 object-contain bg-[#F7F4EC] rounded-lg border border-[#E4DFD5] shrink-0"
                                   />
                                 ) : (
                                   <div className="w-11 h-14 rounded-lg bg-[#F2EFE9] border border-[#E4DFD5] flex items-center justify-center text-[#525E57] shrink-0">
@@ -1475,13 +1475,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               {book.category}
                             </td>
                             <td className="py-3.5 px-4">
-                              <p className="font-bold text-[#144536]">
-                                ₹{book.price.toLocaleString('en-IN')}
-                              </p>
-                              {book.originalPrice > book.price && (
-                                <p className="text-[11px] line-through text-[#525E57]">
-                                  ₹{book.originalPrice.toLocaleString('en-IN')}
-                                </p>
+                              {book.price > 0 ? (
+                                <>
+                                  <p className="font-bold text-[#144536]">
+                                    ₹{book.price.toLocaleString('en-IN')}
+                                  </p>
+                                  {book.originalPrice > book.price && (
+                                    <p className="text-[11px] line-through text-[#525E57]">
+                                      ₹{book.originalPrice.toLocaleString('en-IN')}
+                                    </p>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="inline-block px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                                  Needs price
+                                </span>
                               )}
                             </td>
                             <td className="py-3.5 px-4 text-xs font-semibold">

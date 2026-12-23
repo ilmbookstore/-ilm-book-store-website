@@ -123,7 +123,7 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
   if (book.imageUrl && !imgError) {
     return (
       <div
-        className={`relative select-none overflow-hidden rounded-[4px] bg-[#EAE5DA] shadow-[0_8px_20px_-6px_rgba(20,30,25,0.22)] ${className}`}
+        className={`relative select-none overflow-hidden rounded-[4px] bg-[#F7F4EC] shadow-[0_8px_20px_-6px_rgba(20,30,25,0.22)] ${className}`}
         style={{ aspectRatio: '3 / 4' }}
       >
         <img
@@ -132,7 +132,7 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-contain"
         />
       </div>
     );

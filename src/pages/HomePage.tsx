@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  BookOpen,
-  CheckCircle2,
+  Banknote,
+  BookText,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ShieldCheck,
   Star,
   Truck,
@@ -20,6 +22,22 @@ import type {
   StoreConfig,
 } from '../types';
 import { BookCard } from '../components/BookCard';
+
+const BEST_SELLER_TITLE_MATCHERS: Array<(normalized: string) => boolean> = [
+  (n) => n === 'seerat e umar' || n.includes('seerat e umar'),
+  (n) =>
+    n === 'al raheeq al makhtum' ||
+    n === 'ar raheeq al makhtum' ||
+    n.includes('raheeq al makhtum'),
+  (n) => n === 'tareekh se sabaq' || n.includes('tareekh se sabaq'),
+];
+
+function normalizeBookTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
 
 interface HomePageProps {
   books: Book[];
@@ -43,7 +61,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   books,
   categories,
   reviews,
-  storeConfig,
+  storeConfig: _storeConfig,
   wishlistIds,
   loading = false,
   error = null,
@@ -58,11 +76,38 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterBusy, setNewsletterBusy] = useState(false);
   const [newsletterDone, setNewsletterDone] = useState(false);
+  const categoriesTrackRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
 
   const featuredCategories = useMemo(
     () => resolveStoreCategories(categories),
     [categories],
   );
+
+  const updateCategoryScrollState = useCallback(() => {
+    const el = categoriesTrackRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateCategoryScrollState();
+    const handleResize = () => updateCategoryScrollState();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [featuredCategories.length, updateCategoryScrollState]);
+
+  const scrollCategories = (direction: 'left' | 'right') => {
+    const el = categoriesTrackRef.current;
+    if (!el) return;
+    const step = Math.max(280, Math.round(el.clientWidth * 0.75));
+    el.scrollBy({
+      left: direction === 'left' ? -step : step,
+      behavior: 'smooth',
+    });
+  };
 
   const quranCategory = useMemo(
     () => featuredCategories.find((c) => c.slug === 'quran-tafseer'),
@@ -83,15 +128,27 @@ export const HomePage: React.FC<HomePageProps> = ({
     [books, quranCategory],
   );
 
-  const newArrivals = useMemo(() => {
-    const flagged = books
-      .filter((b) => b.isNewArrival)
-      .sort(
-        (a, b) =>
-          (a.newArrivalOrder ?? 9999) - (b.newArrivalOrder ?? 9999) ||
-          (b.createdAt || '').localeCompare(a.createdAt || ''),
-      );
-    return (flagged.length > 0 ? flagged : books).slice(0, 4);
+  const bestSellerBooks = useMemo(() => {
+    const picked: Book[] = [];
+    const seenIds = new Set<string>();
+
+    for (const matcher of BEST_SELLER_TITLE_MATCHERS) {
+      const match = books.find((b) => !seenIds.has(b.id) && matcher(normalizeBookTitle(b.title)));
+      if (match) {
+        picked.push(match);
+        seenIds.add(match.id);
+      }
+    }
+
+    for (const b of books) {
+      if (picked.length >= 4) break;
+      if (!seenIds.has(b.id) && b.isBestseller) {
+        picked.push(b);
+        seenIds.add(b.id);
+      }
+    }
+
+    return picked.slice(0, 4);
   }, [books]);
 
   const faqs = useMemo(() => STORE_FAQS.slice(0, 5), []);
@@ -110,24 +167,23 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   return (
-    <main>
+    <main className="overflow-x-clip">
       {/* 1. HERO SECTION */}
-      <section className="border-b border-[#E4DFD5] bg-[#FAF9F6]">
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-10 lg:py-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-            <div className="lg:col-span-6 flex flex-col justify-center">
+      <section className="border-b border-[#E4DFD5] bg-[#FAF9F6] overflow-x-clip">
+        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-8 sm:py-10 lg:py-14">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-center">
+            <div className="lg:col-span-6 min-w-0 flex flex-col justify-center">
               <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#144536] mb-3">
                 Ilm Book Store · Islamic Books for a Better Life
               </p>
-              <h1 className="font-heading text-4xl sm:text-5xl lg:text-[52px] font-bold text-[#1C2420] leading-[1.15] text-balance">
+              <h1 className="font-heading text-3xl sm:text-4xl lg:text-[48px] xl:text-[52px] font-bold text-[#1C2420] leading-[1.15] text-balance">
                 Find Your Next Meaningful Read.
               </h1>
-              <p className="mt-5 text-base sm:text-[17px] text-[#45504A] leading-relaxed max-w-xl">
-                Explore Islamic books for every reader, from Quran and Hadith to Seerah,
-                spirituality, children&apos;s learning and personal development.
+              <p className="mt-4 sm:mt-5 text-base sm:text-[17px] text-[#45504A] leading-relaxed max-w-[540px]">
+                Explore authentic Islamic books on the Qur&apos;an, Hadith, Seerah, spirituality and more.
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3.5">
+              <div className="mt-6 sm:mt-7 flex flex-wrap items-center gap-3.5">
                 <button
                   type="button"
                   onClick={() =>
@@ -149,60 +205,14 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-6">
-              <div className="relative h-full min-h-[280px] sm:min-h-[380px] overflow-hidden rounded-md border border-[#E4DFD5] bg-[#EAE5DA]">
+            <div className="lg:col-span-6 min-w-0 w-full">
+              <div className="relative w-full aspect-[16/10] lg:aspect-[5/4] max-h-[440px] overflow-hidden rounded-md border border-[#E4DFD5] bg-[#EAE5DA]">
                 <img
                   src={STORE_IMAGES.heroLibrary}
                   alt="Curated Islamic hardcover books and Quran editions on a sunlit wooden reading table"
                   referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
+                  className="block h-full w-full object-cover object-center"
                 />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. STORE TRUST INFORMATION */}
-      <section className="bg-white border-b border-[#E4DFD5]">
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="flex items-start gap-3">
-              <BookOpen className="h-5 w-5 text-[#144536] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-sm font-semibold text-[#1C2420]">Trusted Publishers</p>
-                <p className="text-xs text-[#525E57]">
-                  Goodword, Kube, Darussalam &amp; Zanjabeel
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="h-5 w-5 text-[#144536] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-sm font-semibold text-[#1C2420]">Secure Payments</p>
-                <p className="text-xs text-[#525E57]">
-                  {storeConfig.codEnabled
-                    ? 'UPI, Cards & Cash on Delivery'
-                    : 'UPI & Card Checkout'}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Truck className="h-5 w-5 text-[#144536] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-sm font-semibold text-[#1C2420]">Delivery Across India</p>
-                <p className="text-xs text-[#525E57]">
-                  Free shipping above ₹{storeConfig.freeShippingThreshold.toLocaleString('en-IN')}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="h-5 w-5 text-[#144536] mt-0.5 shrink-0" />
-              <div>
-                <p className="text-sm font-semibold text-[#1C2420]">Original Editions</p>
-                <p className="text-xs text-[#525E57]">
-                  Authentic publisher prints, carefully packed
-                </p>
               </div>
             </div>
           </div>
@@ -229,6 +239,54 @@ export const HomePage: React.FC<HomePageProps> = ({
         </section>
       )}
 
+      {/* 2. BEST SELLERS */}
+      {!loading && bestSellerBooks.length > 0 && (
+        <section className="bg-white border-b border-[#E4DFD5] py-14 lg:py-16">
+          <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <div>
+                <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
+                  Best Sellers
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate('catalog', {
+                    filters: { language: 'All', category: 'All', categoryId: 'All' },
+                  })
+                }
+                className="text-sm font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              >
+                <span>See All Books</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div
+              className={`grid grid-cols-1 sm:grid-cols-2 gap-6 ${
+                bestSellerBooks.length === 2
+                  ? 'lg:grid-cols-2'
+                  : bestSellerBooks.length >= 4
+                    ? 'lg:grid-cols-4'
+                    : 'lg:grid-cols-3'
+              }`}
+            >
+              {bestSellerBooks.map((book) => (
+                <BookCard
+                  key={book.id}
+                  book={book}
+                  isWishlisted={wishlistIds.includes(book.id)}
+                  onToggleWishlist={onToggleWishlist}
+                  onAddToCart={onAddToCart}
+                  onSelectBook={(id) => onNavigate('book', { bookId: id })}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* 3. EXPLORE BOOK CATEGORIES */}
       <section
         id="explore-book-categories"
@@ -241,21 +299,49 @@ export const HomePage: React.FC<HomePageProps> = ({
                 Explore Book Categories
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                onNavigate('catalog', {
-                  filters: { language: 'All', category: 'All', categoryId: 'All' },
-                })
-              }
-              className="text-sm font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-            >
-              <span>Browse Full Catalog</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-4">
+              {(canScrollLeft || canScrollRight) && (
+                <div className="hidden md:flex items-center gap-1.5" aria-label="Scroll categories">
+                  <button
+                    type="button"
+                    onClick={() => scrollCategories('left')}
+                    disabled={!canScrollLeft}
+                    aria-label="Scroll categories left"
+                    className="h-9 w-9 rounded-sm border border-[#D8D1C4] bg-white text-[#1C2420] hover:border-[#144536] hover:text-[#144536] disabled:opacity-35 disabled:pointer-events-none transition-colors inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollCategories('right')}
+                    disabled={!canScrollRight}
+                    aria-label="Scroll categories right"
+                    className="h-9 w-9 rounded-sm border border-[#D8D1C4] bg-white text-[#1C2420] hover:border-[#144536] hover:text-[#144536] disabled:opacity-35 disabled:pointer-events-none transition-colors inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate('catalog', {
+                    filters: { language: 'All', category: 'All', categoryId: 'All' },
+                  })
+                }
+                className="text-sm font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              >
+                <span>Browse Full Catalog</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div
+            ref={categoriesTrackRef}
+            onScroll={updateCategoryScrollState}
+            className="flex flex-nowrap items-stretch gap-5 sm:gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-1"
+          >
             {featuredCategories.map((cat) => {
               const displayImage = failedCategoryImages[cat.id]
                 ? STORE_IMAGES.englishBooks
@@ -264,7 +350,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               return (
                 <article
                   key={cat.id}
-                  className="group flex flex-col bg-white border border-[#E4DFD5] rounded-md overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-14px_rgba(20,69,54,0.18)]"
+                  className="group w-[268px] sm:w-[292px] lg:w-[312px] shrink-0 snap-start flex flex-col bg-white border border-[#E4DFD5] rounded-md overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-14px_rgba(20,69,54,0.18)]"
                 >
                   <button
                     type="button"
@@ -277,7 +363,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         },
                       })
                     }
-                    className="aspect-[4/3] w-full overflow-hidden bg-[#EAE5DA] text-left cursor-pointer"
+                    className="aspect-[4/3] w-full shrink-0 overflow-hidden bg-[#EAE5DA] text-left cursor-pointer"
                   >
                     <img
                       src={displayImage}
@@ -296,7 +382,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         {cat.name}
                       </h3>
                       {cat.description && (
-                        <p className="mt-1.5 text-sm text-[#525E57] line-clamp-2">
+                        <p className="mt-1.5 text-sm text-[#525E57] line-clamp-2 min-h-[2.5rem]">
                           {cat.description}
                         </p>
                       )}
@@ -326,7 +412,58 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 4. QURAN & TAFSIR COLLECTION ("Closer to the Quran") */}
+      {/* 4. WHY SHOP WITH ILM BOOK STORE? */}
+      <section className="bg-white border-b border-[#E4DFD5] py-12 lg:py-14">
+        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
+          <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420] mb-8">
+            Why Shop With ILM Book Store?
+          </h2>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-7 lg:gap-0 lg:divide-x lg:divide-[#E4DFD5]">
+            {[
+              {
+                title: 'Authentic Books',
+                description: 'Genuine editions from trusted publishers.',
+                Icon: BookText,
+              },
+              {
+                title: 'Secure Payments',
+                description: 'UPI, Cards & Cash on Delivery.',
+                Icon: Banknote,
+              },
+              {
+                title: 'Delivery Across India',
+                description: 'Free shipping on orders above ₹800.',
+                Icon: Truck,
+              },
+              {
+                title: 'Carefully Packed',
+                description: 'Every book packed with care.',
+                Icon: ShieldCheck,
+              },
+            ].map(({ title, description, Icon }) => (
+              <div
+                key={title}
+                className="flex items-start gap-3 sm:gap-3.5 lg:px-6 lg:first:pl-0 lg:last:pr-0"
+              >
+                <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-full bg-[#F1F3F5] border border-[#E4E7EC] flex items-center justify-center shrink-0">
+                  <Icon className="h-5 w-5 text-[#1E3A8A]" strokeWidth={1.75} aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-[#1C2420] leading-snug">
+                    {title}
+                  </h3>
+                  <p className="mt-1 text-xs sm:text-sm text-[#525E57] leading-relaxed">
+                    {description}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. QURAN & TAFSIR COLLECTION ("Closer to the Quran") */}
       <section className="bg-white border-b border-[#E4DFD5] py-14 lg:py-16">
         <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
           <div
@@ -391,45 +528,6 @@ export const HomePage: React.FC<HomePageProps> = ({
           )}
         </div>
       </section>
-
-      {/* 5. NEW ARRIVALS (Visible when enabled in Admin Settings & genuine products exist) */}
-      {storeConfig.showNewArrivals !== false && !loading && newArrivals.length > 0 && (
-        <section className="bg-[#FAF9F6] border-b border-[#E4DFD5] py-14 lg:py-16">
-          <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-              <div>
-                <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
-                  New Arrivals
-                </h2>
-                <p className="mt-1 text-sm text-[#525E57]">
-                  Recently added editions ready to ship across India.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('catalog', { filters: { newArrivalsOnly: true } })}
-                className="text-sm font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-              >
-                <span>See All New Arrivals</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {newArrivals.map((book) => (
-                <BookCard
-                  key={book.id}
-                  book={book}
-                  isWishlisted={wishlistIds.includes(book.id)}
-                  onToggleWishlist={onToggleWishlist}
-                  onAddToCart={onAddToCart}
-                  onSelectBook={(id) => onNavigate('book', { bookId: id })}
-                />
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* 6. CUSTOMER REVIEWS (Only when genuine reviews exist) */}
       {reviews.length > 0 && (
@@ -533,7 +631,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="bg-[#144536] text-white rounded-md p-6 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-8">
             <div className="max-w-md">
               <h2 className="font-heading text-2xl font-bold text-white">
-                Receive New Arrivals &amp; Reading Lists
+                Receive Book Updates &amp; Reading Lists
               </h2>
               <p className="mt-2.5 text-sm text-[#D6E3DD] leading-relaxed">
                 Updates when new translations, Urdu printings, and children&apos;s books arrive.

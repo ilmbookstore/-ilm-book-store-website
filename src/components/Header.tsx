@@ -24,6 +24,7 @@ interface HeaderProps {
   userEmail?: string | null;
   isAdmin: boolean;
   activePage: AppPage;
+  isNewArrivalsActive?: boolean;
   onNavigate: (page: AppPage, opts?: { bookId?: string; filters?: Partial<CatalogFilters> }) => void;
   onOpenCart: () => void;
 }
@@ -38,6 +39,7 @@ export const Header: React.FC<HeaderProps> = ({
   userEmail,
   isAdmin,
   activePage,
+  isNewArrivalsActive = false,
   onNavigate,
   onOpenCart,
 }) => {
@@ -138,7 +140,7 @@ export const Header: React.FC<HeaderProps> = ({
     activePage === 'publishers' ||
     activePage === 'authors';
 
-  const isCategoriesActive = activePage === 'catalog';
+  const isCategoriesActive = activePage === 'catalog' && !isNewArrivalsActive;
 
   return (
     <header className="sticky top-0 z-40 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-[#E4DFD5]">
@@ -304,6 +306,18 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('catalog', { filters: { newArrivalsOnly: true } })}
+            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+              isNewArrivalsActive
+                ? 'border-[#144536] text-[#144536] font-semibold'
+                : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
+            }`}
+          >
+            New Arrivals
+          </button>
 
           <button
             type="button"
@@ -544,6 +558,21 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onNavigate('catalog', { filters: { newArrivalsOnly: true } });
+            }}
+            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${
+              isNewArrivalsActive
+                ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
+                : 'text-[#1C2420] hover:bg-[#F5F2EB]'
+            }`}
+          >
+            New Arrivals
+          </button>
 
           <button
             type="button"

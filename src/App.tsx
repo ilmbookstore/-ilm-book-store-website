@@ -772,6 +772,7 @@ export default function App() {
           userEmail={supabaseCustomer?.email || firebaseUser?.email || adminUser?.email}
           isAdmin={isAdmin}
           activePage={activePage}
+          isNewArrivalsActive={activePage === 'catalog' && filters.newArrivalsOnly}
           onNavigate={handleNavigate}
           onOpenCart={() => setCartOpen(true)}
         />

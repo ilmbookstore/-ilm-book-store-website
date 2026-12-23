@@ -83,6 +83,17 @@ export const HomePage: React.FC<HomePageProps> = ({
     [books, quranCategory],
   );
 
+  const newArrivals = useMemo(() => {
+    const flagged = books
+      .filter((b) => b.isNewArrival)
+      .sort(
+        (a, b) =>
+          (a.newArrivalOrder ?? 9999) - (b.newArrivalOrder ?? 9999) ||
+          (b.createdAt || '').localeCompare(a.createdAt || ''),
+      );
+    return (flagged.length > 0 ? flagged : books).slice(0, 4);
+  }, [books]);
+
   const faqs = useMemo(() => STORE_FAQS.slice(0, 5), []);
 
   const handleNewsletterSubmit = async (e: React.FormEvent) => {
@@ -381,7 +392,46 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 5. CUSTOMER REVIEWS (Only when genuine reviews exist) */}
+      {/* 5. NEW ARRIVALS (Visible when enabled in Admin Settings & genuine products exist) */}
+      {storeConfig.showNewArrivals !== false && !loading && newArrivals.length > 0 && (
+        <section className="bg-[#FAF9F6] border-b border-[#E4DFD5] py-14 lg:py-16">
+          <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <div>
+                <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
+                  New Arrivals
+                </h2>
+                <p className="mt-1 text-sm text-[#525E57]">
+                  Recently added editions ready to ship across India.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('catalog', { filters: { newArrivalsOnly: true } })}
+                className="text-sm font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              >
+                <span>See All New Arrivals</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {newArrivals.map((book) => (
+                <BookCard
+                  key={book.id}
+                  book={book}
+                  isWishlisted={wishlistIds.includes(book.id)}
+                  onToggleWishlist={onToggleWishlist}
+                  onAddToCart={onAddToCart}
+                  onSelectBook={(id) => onNavigate('book', { bookId: id })}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 6. CUSTOMER REVIEWS (Only when genuine reviews exist) */}
       {reviews.length > 0 && (
         <section className="bg-[#F2EFE9] border-b border-[#E4DFD5] py-14 lg:py-16">
           <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
@@ -483,7 +533,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="bg-[#144536] text-white rounded-md p-6 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-8">
             <div className="max-w-md">
               <h2 className="font-heading text-2xl font-bold text-white">
-                Receive Book Updates &amp; Reading Lists
+                Receive New Arrivals &amp; Reading Lists
               </h2>
               <p className="mt-2.5 text-sm text-[#D6E3DD] leading-relaxed">
                 Updates when new translations, Urdu printings, and children&apos;s books arrive.

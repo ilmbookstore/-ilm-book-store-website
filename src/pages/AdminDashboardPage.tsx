@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
   BookOpen,
   Check,
   CheckCircle2,
@@ -59,7 +57,6 @@ type AdminSection =
   | 'overview'
   | 'books'
   | 'categories'
-  | 'new-arrivals'
   | 'orders'
   | 'customers'
   | 'wishlists'
@@ -166,9 +163,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [uploadingCategoryImage, setUploadingCategoryImage] = useState(false);
   const [managingCategoryBooks, setManagingCategoryBooks] = useState<Category | null>(null);
 
-  // New Arrivals UI state
-  const [selectedBookForNewArrival, setSelectedBookForNewArrival] = useState('');
-
   // Orders & Customers filters
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [customerSearch, setCustomerSearch] = useState('');
@@ -240,23 +234,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     });
   }, [books, bookSearch, bookCategoryFilter, bookStatusFilter]);
 
-  const newArrivalBooks = useMemo(
-    () =>
-      books
-        .filter((b) => b.isNewArrival)
-        .sort(
-          (a, b) =>
-            (a.newArrivalOrder ?? 0) - (b.newArrivalOrder ?? 0) ||
-            (b.createdAt || '').localeCompare(a.createdAt || ''),
-        ),
-    [books],
-  );
-
-  const nonNewArrivalBooks = useMemo(
-    () => books.filter((b) => !b.isNewArrival),
-    [books],
-  );
-
   const missingStarterCategories = useMemo(
     () =>
       STARTER_CATEGORY_NAMES.filter(
@@ -306,7 +283,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       totalBooks: books.length,
       activeBooksCount,
       categoriesCount: categories.length,
-      newArrivalsCount: newArrivalBooks.length,
       ordersCount: orders.length,
       totalRevenue,
       customersCount: customers.length,
@@ -314,7 +290,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       cartsCount: carts.length,
       lowStockBooks,
     };
-  }, [books, categories, newArrivalBooks, orders, customers, wishlists, carts]);
+  }, [books, categories, orders, customers, wishlists, carts]);
 
   // ---------------------------------------------------------------------------
   // Handlers: Books
@@ -543,77 +519,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   };
 
   // ---------------------------------------------------------------------------
-  // Handlers: New Arrivals
-  // ---------------------------------------------------------------------------
-
-  const handleAddToNewArrivals = async () => {
-    if (!selectedBookForNewArrival) return;
-    setBusyAction('add-new-arrival');
-    try {
-      const nextOrder =
-        newArrivalBooks.reduce((max, b) => Math.max(max, b.newArrivalOrder ?? 0), 0) + 1;
-      await patchBookFlagsForAdmin(selectedBookForNewArrival, {
-        is_new_arrival: true,
-        new_arrival_order: nextOrder,
-      });
-      setSelectedBookForNewArrival('');
-      await loadAllAdminData();
-      await onStorefrontRefresh();
-      notify('success', 'Book added to New Arrivals.');
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Failed to add to New Arrivals.');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleMoveNewArrival = async (index: number, direction: -1 | 1) => {
-    const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= newArrivalBooks.length) return;
-    const reordered = [...newArrivalBooks];
-    const [moved] = reordered.splice(index, 1);
-    reordered.splice(targetIndex, 0, moved);
-
-    setBusyAction('reorder-new-arrivals');
-    try {
-      await Promise.all(
-        reordered.map((book, idx) =>
-          patchBookFlagsForAdmin(book.id, { new_arrival_order: idx + 1 }),
-        ),
-      );
-      await loadAllAdminData();
-      await onStorefrontRefresh();
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Failed to reorder New Arrivals.');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleToggleHomepageNewArrivals = async (show: boolean) => {
-    setBusyAction('toggle-homepage-new-arrivals');
-    try {
-      const nextConfig: StoreConfig = {
-        ...configDraft,
-        showNewArrivals: show,
-      };
-      await saveStoreConfigInSupabase(nextConfig);
-      setConfigDraft(nextConfig);
-      await onStorefrontRefresh();
-      notify(
-        'success',
-        show
-          ? 'New Arrivals section is now visible on the homepage.'
-          : 'New Arrivals section is now hidden from the homepage.',
-      );
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Failed to update homepage visibility.');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  // ---------------------------------------------------------------------------
   // Handlers: Orders & Settings
   // ---------------------------------------------------------------------------
 
@@ -670,12 +575,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       label: 'Book Categories',
       icon: <FolderTree size={17} />,
       badge: categories.length,
-    },
-    {
-      id: 'new-arrivals',
-      label: 'New Arrivals',
-      icon: <Sparkles size={17} />,
-      badge: newArrivalBooks.length,
     },
     {
       id: 'orders',
@@ -921,13 +820,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                 <div className="bg-white border border-[#E4DFD5] rounded-2xl p-5">
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#525E57]">
-                    Categories & New Arrivals
+                    Book Categories
                   </p>
                   <p className="font-serif text-3xl font-bold text-[#1C2420] mt-2">
                     {overviewStats.categoriesCount}
                   </p>
                   <p className="text-xs text-[#525E57] mt-1">
-                    {overviewStats.newArrivalsCount} book(s) in New Arrivals
+                    Active storefront categories
                   </p>
                 </div>
               </div>
@@ -1871,129 +1770,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
-              4. NEW ARRIVALS SECTION
-             --------------------------------------------------------------- */}
-          {activeSection === 'new-arrivals' && (
-            <section className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h1 className="font-serif text-2xl font-bold text-[#1C2420]">
-                    New Arrivals Management
-                  </h1>
-                  <p className="text-sm text-[#525E57]">
-                    Curate books shown in the homepage New Arrivals section and control display order.
-                  </p>
-                </div>
-
-                <label className="inline-flex items-center gap-3 px-4 py-2.5 bg-white border border-[#E4DFD5] rounded-xl cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={configDraft.showNewArrivals !== false}
-                    onChange={(e) => handleToggleHomepageNewArrivals(e.target.checked)}
-                    className="accent-[#144536] w-4 h-4"
-                  />
-                  <span className="text-sm font-semibold text-[#1C2420]">
-                    Show New Arrivals on Homepage
-                  </span>
-                </label>
-              </div>
-
-              {/* Add Book to New Arrivals */}
-              <div className="bg-white border border-[#E4DFD5] rounded-2xl p-5 flex flex-wrap gap-3 items-center">
-                <select
-                  value={selectedBookForNewArrival}
-                  onChange={(e) => setSelectedBookForNewArrival(e.target.value)}
-                  className="flex-1 min-w-[240px] h-10 px-3 bg-[#FAF9F6] border border-[#E4DFD5] rounded-xl text-sm"
-                >
-                  <option value="">Select a book to add to New Arrivals...</option>
-                  {nonNewArrivalBooks.map((book) => (
-                    <option key={book.id} value={book.id}>
-                      {book.title} — {book.author}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={handleAddToNewArrivals}
-                  disabled={!selectedBookForNewArrival || busyAction === 'add-new-arrival'}
-                  className="inline-flex items-center gap-1.5 px-4 h-10 bg-[#144536] hover:bg-[#0E3328] disabled:opacity-50 text-white text-sm font-semibold rounded-xl cursor-pointer"
-                >
-                  <Plus size={15} />
-                  Add to New Arrivals
-                </button>
-              </div>
-
-              {/* Ordered New Arrivals List */}
-              <div className="bg-white border border-[#E4DFD5] rounded-2xl divide-y divide-[#E4DFD5]">
-                {newArrivalBooks.length === 0 ? (
-                  <p className="p-8 text-center text-sm text-[#525E57]">
-                    No books are marked as New Arrivals yet.
-                  </p>
-                ) : (
-                  newArrivalBooks.map((book, index) => (
-                    <div
-                      key={book.id}
-                      className="p-4 flex flex-wrap items-center justify-between gap-4"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-7 h-7 rounded-full bg-[#F2EFE9] text-[#144536] text-xs font-bold flex items-center justify-center shrink-0">
-                          {index + 1}
-                        </span>
-                        {book.imageUrl && (
-                          <img
-                            src={book.imageUrl}
-                            alt={book.title}
-                            className="w-10 h-13 object-cover rounded-lg border border-[#E4DFD5]"
-                          />
-                        )}
-                        <div className="min-w-0">
-                          <p className="font-semibold text-sm text-[#1C2420] truncate">
-                            {book.title}
-                          </p>
-                          <p className="text-xs text-[#525E57]">
-                            {book.author} · ₹{book.price.toLocaleString('en-IN')}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleMoveNewArrival(index, -1)}
-                          disabled={index === 0}
-                          aria-label="Move up"
-                          className="p-2 rounded-lg border border-[#E4DFD5] hover:border-[#144536] disabled:opacity-40 cursor-pointer"
-                        >
-                          <ArrowUp size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleMoveNewArrival(index, 1)}
-                          disabled={index === newArrivalBooks.length - 1}
-                          aria-label="Move down"
-                          className="p-2 rounded-lg border border-[#E4DFD5] hover:border-[#144536] disabled:opacity-40 cursor-pointer"
-                        >
-                          <ArrowDown size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleToggleBookFlag(book, 'is_new_arrival', false)
-                          }
-                          className="px-3 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold cursor-pointer"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
-          )}
-
-          {/* ---------------------------------------------------------------
-              5. ORDERS SECTION
+              4. ORDERS SECTION
              --------------------------------------------------------------- */}
           {activeSection === 'orders' && (
             <section className="space-y-6">
@@ -2411,20 +2188,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         className="accent-[#144536] w-4 h-4"
                       />
                       Enable Cash on Delivery (COD)
-                    </label>
-                    <label className="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={configDraft.showNewArrivals !== false}
-                        onChange={(e) =>
-                          setConfigDraft((p) => ({
-                            ...p,
-                            showNewArrivals: e.target.checked,
-                          }))
-                        }
-                        className="accent-[#144536] w-4 h-4"
-                      />
-                      Show New Arrivals on Homepage
                     </label>
                   </div>
 

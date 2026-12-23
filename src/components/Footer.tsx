@@ -106,15 +106,6 @@ export const Footer: React.FC<FooterProps> = ({
                   </button>
                 </li>
               ))}
-              <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('catalog', { filters: { newArrivalsOnly: true } })}
-                  className="hover:text-white transition-colors cursor-pointer"
-                >
-                  New Arrivals
-                </button>
-              </li>
             </ul>
           </div>
 

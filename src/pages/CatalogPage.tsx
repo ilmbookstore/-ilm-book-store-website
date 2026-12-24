@@ -105,7 +105,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     return ['All', ...Array.from(set).sort()];
   }, [books, filters.author]);
 
-  const hasNewArrivalFlag = useMemo(() => books.some((b) => Boolean(b.isNewArrival)), [books]);
   const hasBestsellerFlag = useMemo(() => books.some((b) => Boolean(b.isBestseller)), [books]);
   const hasRatingData = useMemo(
     () => books.some((b) => (b.ratingCount ?? 0) > 0 && (b.ratingAvg ?? 0) > 0),
@@ -116,7 +115,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
   const filteredBooks = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
-    const newArrivalsCutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
     const list = books.filter((b) => {
       if (q) {
         const matchesQuery =
@@ -163,13 +161,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       ) {
         return false;
       }
-      if (filters.newArrivalsOnly) {
-        if (hasNewArrivalFlag) {
-          if (!b.isNewArrival) return false;
-        } else {
-          const createdTs = Date.parse(b.createdAt || b.updatedAt);
-          if (Number.isNaN(createdTs) || createdTs < newArrivalsCutoffMs) return false;
-        }
+      if (filters.newArrivalsOnly && !b.isNewArrival) {
+        return false;
       }
       if (filters.bestsellersOnly && hasBestsellerFlag && !b.isBestseller) return false;
       if (filters.inStockOnly && b.stock <= 0) return false;
@@ -185,15 +178,27 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         case 'rating':
           return (b.ratingAvg ?? 0) - (a.ratingAvg ?? 0);
         case 'newest':
+          if (filters.newArrivalsOnly) {
+            return (
+              (a.newArrivalOrder ?? 9999) - (b.newArrivalOrder ?? 9999) ||
+              b.updatedAt.localeCompare(a.updatedAt)
+            );
+          }
           return b.updatedAt.localeCompare(a.updatedAt);
         default:
+          if (filters.newArrivalsOnly) {
+            return (
+              (a.newArrivalOrder ?? 9999) - (b.newArrivalOrder ?? 9999) ||
+              b.updatedAt.localeCompare(a.updatedAt)
+            );
+          }
           if (hasBestsellerFlag) {
             return Number(Boolean(b.isBestseller)) - Number(Boolean(a.isBestseller));
           }
           return b.updatedAt.localeCompare(a.updatedAt);
       }
     });
-  }, [books, effectiveSortBy, filters, hasBestsellerFlag, hasNewArrivalFlag]);
+  }, [books, effectiveSortBy, filters, hasBestsellerFlag]);
 
   const selectedCategoryObj = useMemo(() => {
     if (filters.categoryId && filters.categoryId !== 'All') {
@@ -225,11 +230,9 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           ? selectedCategoryObj?.name || filters.category
           : filters.language !== 'All'
             ? `${filters.language} Islamic Books`
-            : filters.newArrivalsOnly
-              ? 'New Arrivals'
-              : filters.bestsellersOnly && hasBestsellerFlag
-                ? 'Bestsellers'
-                : 'All Islamic Books';
+            : filters.bestsellersOnly && hasBestsellerFlag
+              ? 'Bestsellers'
+              : 'All Islamic Books';
 
   return (
     <main className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-10">
@@ -315,11 +318,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   key={lang}
                   type="button"
                   onClick={() => onUpdateFilters({ language: lang })}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-sm transition-colors cursor-pointer ${
-                    filters.language === lang
-                      ? 'bg-[#144536] text-white'
-                      : 'bg-[#F2EFE9] text-[#37413C] hover:bg-[#E4DFD5]'
-                  }`}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-sm transition-colors cursor-pointer ${filters.language === lang
+                    ? 'bg-[#144536] text-white'
+                    : 'bg-[#F2EFE9] text-[#37413C] hover:bg-[#E4DFD5]'
+                    }`}
                 >
                   {lang}
                 </button>
@@ -401,15 +403,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
           {/* Toggles */}
           <div className="space-y-2.5 pt-2 border-t border-[#F0ECE3] text-sm">
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={filters.newArrivalsOnly}
-                onChange={(e) => onUpdateFilters({ newArrivalsOnly: e.target.checked })}
-                className="accent-[#144536] h-4 w-4"
-              />
-              <span>New Arrivals Only</span>
-            </label>
             {hasBestsellerFlag && (
               <label className="flex items-center gap-2.5 cursor-pointer">
                 <input
@@ -475,9 +468,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               <h2 className="font-heading text-xl font-bold text-[#1C2420]">
                 {filters.category !== 'All'
                   ? `No books in ${selectedCategoryObj?.name || filters.category} yet`
-                  : filters.newArrivalsOnly
-                    ? 'No new arrivals available yet'
-                    : 'No books available yet'}
+                  : 'No books available yet'}
               </h2>
               <p className="mt-2 text-sm text-[#525E57]">
                 {filters.category !== 'All'
@@ -508,11 +499,14 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           ) : filteredBooks.length === 0 ? (
             <div className="bg-white border border-[#E4DFD5] rounded-md p-12 text-center">
               <h2 className="font-heading text-xl font-bold text-[#1C2420]">
-                No books match those filters
+                {filters.newArrivalsOnly
+                  ? 'No new arrivals available yet'
+                  : 'No books match those filters'}
               </h2>
               <p className="mt-2 text-sm text-[#525E57]">
-                Try clearing one or more filters, or request this title through our WhatsApp book
-                sourcing desk.
+                {filters.newArrivalsOnly
+                  ? 'Books marked as New Arrivals will appear here once curated.'
+                  : 'Try clearing one or more filters, or request this title through our WhatsApp book sourcing desk.'}
               </p>
               <button
                 type="button"

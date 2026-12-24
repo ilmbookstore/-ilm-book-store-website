@@ -24,12 +24,19 @@ import type {
 import { BookCard } from '../components/BookCard';
 
 const BEST_SELLER_TITLE_MATCHERS: Array<(normalized: string) => boolean> = [
-  (n) => n === 'seerat e umar' || n.includes('seerat e umar'),
   (n) =>
-    n === 'al raheeq al makhtum' ||
+    n === 'seerat e umar ibn al khattab' ||
+    n.includes('seerat e umar') ||
+    n.includes('seerat umar'),
+  (n) =>
     n === 'ar raheeq al makhtum' ||
+    n === 'al raheeq al makhtum' ||
     n.includes('raheeq al makhtum'),
-  (n) => n === 'tareekh se sabaq' || n.includes('tareekh se sabaq'),
+  (n) =>
+    n === 'tareekh se sabak' ||
+    n === 'tareekh se sabaq' ||
+    n.includes('tareekh se sabak') ||
+    n.includes('tareekh se sabaq'),
 ];
 
 function normalizeBookTitle(title: string): string {
@@ -568,18 +575,18 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 7. CUSTOMER REVIEWS ("Words From Our Readers") */}
-      {reviews.length > 0 && (
-        <section className="bg-[#F2EFE9] border-b border-[#E4DFD5] py-14 lg:py-16">
-          <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl mb-8">
-              <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
-                Words From Our Readers
-              </h2>
-              <p className="mt-1.5 text-sm text-[#525E57]">
-                Discover what our readers say about their experience with ILM Book Store.
-              </p>
-            </div>
+      <section className="bg-[#F2EFE9] border-b border-[#E4DFD5] py-14 lg:py-16">
+        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl mb-8">
+            <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
+              Words From Our Readers
+            </h2>
+            <p className="mt-1.5 text-sm text-[#525E57]">
+              Discover what our readers say about their experience with ILM Book Store.
+            </p>
+          </div>
 
+          {reviews.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {reviews.slice(0, 6).map((rev) => {
                 const reviewedBook = books.find((b) => b.id === rev.bookId);
@@ -621,9 +628,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                 );
               })}
             </div>
-          </div>
-        </section>
-      )}
+          ) : (
+            <div className="bg-white border border-[#E4DFD5] rounded-md px-6 py-10 text-center">
+              <p className="text-sm text-[#525E57]">
+                Customer reviews will appear here soon.
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* 8. FINAL CALL-TO-ACTION */}
       <section className="bg-white border-b border-[#E4DFD5] py-14 lg:py-16">

@@ -177,8 +177,8 @@ export default function App() {
   const wishlistIds = supabaseCustomer
     ? customerWishlistIds
     : userProfile
-    ? userProfile.wishlistIds
-    : [];
+      ? userProfile.wishlistIds
+      : [];
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -560,12 +560,12 @@ export default function App() {
         const b = books.find((book) => book.id === c.bookId);
         return b
           ? {
-              bookId: b.id,
-              title: b.title,
-              author: b.author,
-              price: b.price,
-              quantity: c.quantity,
-            }
+            bookId: b.id,
+            title: b.title,
+            author: b.author,
+            price: b.price,
+            quantity: c.quantity,
+          }
           : null;
       })
       .filter((i): i is NonNullable<typeof i> => Boolean(i));
@@ -717,7 +717,7 @@ export default function App() {
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const selectedBook =
     (detailBook &&
-    (detailBook.id === selectedBookId || detailBook.slug === selectedBookId)
+      (detailBook.id === selectedBookId || detailBook.slug === selectedBookId)
       ? detailBook
       : undefined) ||
     books.find((b) => b.id === selectedBookId || b.slug === selectedBookId);
@@ -772,7 +772,6 @@ export default function App() {
           userEmail={supabaseCustomer?.email || firebaseUser?.email || adminUser?.email}
           isAdmin={isAdmin}
           activePage={activePage}
-          isNewArrivalsActive={activePage === 'catalog' && filters.newArrivalsOnly}
           onNavigate={handleNavigate}
           onOpenCart={() => setCartOpen(true)}
         />
@@ -933,18 +932,18 @@ export default function App() {
                   prev
                     ? { ...prev, ...updates }
                     : {
-                        uid: supabaseCustomer?.authUserId || firebaseUser?.uid || '',
-                        displayName: updates.displayName,
-                        email: supabaseCustomer?.email || firebaseUser?.email || '',
-                        phone: updates.phone,
-                        address: updates.address,
-                        city: updates.city,
-                        state: updates.state,
-                        pincode: updates.pincode,
-                        wishlistIds: [],
-                        createdAt: supabaseCustomer?.createdAt || new Date().toISOString(),
-                        updatedAt: new Date().toISOString(),
-                      },
+                      uid: supabaseCustomer?.authUserId || firebaseUser?.uid || '',
+                      displayName: updates.displayName,
+                      email: supabaseCustomer?.email || firebaseUser?.email || '',
+                      phone: updates.phone,
+                      address: updates.address,
+                      city: updates.city,
+                      state: updates.state,
+                      pincode: updates.pincode,
+                      wishlistIds: [],
+                      createdAt: supabaseCustomer?.createdAt || new Date().toISOString(),
+                      updatedAt: new Date().toISOString(),
+                    },
                 );
               }}
               onNavigate={(p) => handleNavigate(p)}

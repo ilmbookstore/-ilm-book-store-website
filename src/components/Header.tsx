@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Heart,
   Menu,
   Search,
@@ -24,7 +22,6 @@ interface HeaderProps {
   userEmail?: string | null;
   isAdmin: boolean;
   activePage: AppPage;
-  isNewArrivalsActive?: boolean;
   onNavigate: (page: AppPage, opts?: { bookId?: string; filters?: Partial<CatalogFilters> }) => void;
   onOpenCart: () => void;
 }
@@ -33,17 +30,15 @@ export const Header: React.FC<HeaderProps> = ({
   books,
   categories,
   catalogLoading = false,
-  storeConfig,
+  storeConfig: _storeConfig,
   cartCount,
   wishlistCount,
   userEmail,
   isAdmin,
   activePage,
-  isNewArrivalsActive = false,
   onNavigate,
   onOpenCart,
 }) => {
-  const [announcementIndex, setAnnouncementIndex] = useState(0);
   const [showAnnouncement, setShowAnnouncement] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(true);
@@ -76,21 +71,6 @@ export const Header: React.FC<HeaderProps> = ({
     () => resolveStoreCategories(categories),
     [categories],
   );
-
-  const visibleAnnouncements = useMemo(() => {
-    const filtered = storeConfig.announcements.filter((msg) =>
-      storeConfig.codEnabled ? true : !msg.toLowerCase().includes('cash on delivery'),
-    );
-    return filtered.length > 0 ? filtered : ['Delivery Across India — Authentic Islamic Books'];
-  }, [storeConfig.announcements, storeConfig.codEnabled]);
-
-  useEffect(() => {
-    if (visibleAnnouncements.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setAnnouncementIndex((prev) => (prev + 1) % visibleAnnouncements.length);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [visibleAnnouncements.length]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -132,58 +112,29 @@ export const Header: React.FC<HeaderProps> = ({
     onNavigate('catalog', { filters: { search: searchQuery.trim() } });
   };
 
-  const currentAnnouncement =
-    visibleAnnouncements[announcementIndex % visibleAnnouncements.length];
-
   const isPublishersAuthorsActive =
     activePage === 'publishers-authors' ||
     activePage === 'publishers' ||
     activePage === 'authors';
 
-  const isCategoriesActive = activePage === 'catalog' && !isNewArrivalsActive;
+  const isCategoriesActive = activePage === 'catalog';
 
   return (
     <header className="sticky top-0 z-40 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-[#E4DFD5]">
       {/* Slim Dismissible Announcement Bar */}
       {showAnnouncement && (
-        <div className="bg-[#144536] text-[#F7F4EC] h-9 px-4 flex items-center justify-between text-xs font-body">
+        <div className="relative bg-[#144536] text-[#F7F4EC] min-h-8 py-1.5 px-9 flex items-center justify-center text-[11px] sm:text-xs font-body">
+          <p className="text-center font-medium tracking-wide leading-snug">
+            Authentic Islamic Books · Free Shipping on Orders Above ₹750
+          </p>
           <button
             type="button"
-            onClick={() =>
-              setAnnouncementIndex(
-                (prev) => (prev - 1 + visibleAnnouncements.length) % visibleAnnouncements.length,
-              )
-            }
-            aria-label="Previous announcement"
-            className="p-1 text-[#CFE0D9] hover:text-white transition-colors hidden sm:inline-flex"
+            onClick={() => setShowAnnouncement(false)}
+            aria-label="Dismiss announcement bar"
+            className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 p-1 text-[#CFE0D9] hover:text-white transition-colors cursor-pointer"
           >
-            <ChevronLeft className="h-3.5 w-3.5" />
+            <X className="h-3.5 w-3.5" />
           </button>
-
-          <p className="mx-auto truncate text-center font-medium tracking-wide px-2">
-            {currentAnnouncement}
-          </p>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() =>
-                setAnnouncementIndex((prev) => (prev + 1) % visibleAnnouncements.length)
-              }
-              aria-label="Next announcement"
-              className="p-1 text-[#CFE0D9] hover:text-white transition-colors hidden sm:inline-flex"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAnnouncement(false)}
-              aria-label="Dismiss announcement bar"
-              className="p-1 text-[#CFE0D9] hover:text-white transition-colors"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
         </div>
       )}
 
@@ -243,11 +194,10 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('home')}
-            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
-              activePage === 'home'
-                ? 'border-[#144536] text-[#144536] font-semibold'
-                : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
-            }`}
+            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${activePage === 'home'
+              ? 'border-[#144536] text-[#144536] font-semibold'
+              : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
+              }`}
           >
             Home
           </button>
@@ -263,11 +213,10 @@ export const Header: React.FC<HeaderProps> = ({
               aria-expanded={categoriesOpen}
               aria-haspopup="menu"
               onClick={() => setCategoriesOpen((prev) => !prev)}
-              className={`py-1 flex items-center gap-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
-                isCategoriesActive
-                  ? 'border-[#144536] text-[#144536] font-semibold'
-                  : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
-              }`}
+              className={`py-1 flex items-center gap-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${isCategoriesActive
+                ? 'border-[#144536] text-[#144536] font-semibold'
+                : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
+                }`}
             >
               <span>Categories</span>
               <ChevronDown className="h-3.5 w-3.5 opacity-70" />
@@ -309,24 +258,11 @@ export const Header: React.FC<HeaderProps> = ({
 
           <button
             type="button"
-            onClick={() => onNavigate('catalog', { filters: { newArrivalsOnly: true } })}
-            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
-              isNewArrivalsActive
-                ? 'border-[#144536] text-[#144536] font-semibold'
-                : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
-            }`}
-          >
-            New Arrivals
-          </button>
-
-          <button
-            type="button"
             onClick={() => onNavigate('publishers-authors')}
-            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
-              isPublishersAuthorsActive
-                ? 'border-[#144536] text-[#144536] font-semibold'
-                : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
-            }`}
+            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${isPublishersAuthorsActive
+              ? 'border-[#144536] text-[#144536] font-semibold'
+              : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
+              }`}
           >
             Publishers &amp; Authors
           </button>
@@ -334,11 +270,10 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('contact')}
-            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
-              activePage === 'contact'
-                ? 'border-[#144536] text-[#144536] font-semibold'
-                : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
-            }`}
+            className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${activePage === 'contact'
+              ? 'border-[#144536] text-[#144536] font-semibold'
+              : 'border-transparent hover:text-[#144536] hover:border-[#C9A45C]'
+              }`}
           >
             Contact Us
           </button>
@@ -361,11 +296,10 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => onNavigate(isAdmin ? 'admin' : 'account')}
             aria-label="Account and orders"
             title={userEmail ? `Signed in as ${userEmail}` : 'Sign in / Account'}
-            className={`flex h-10 w-10 items-center justify-center rounded-sm transition-colors cursor-pointer ${
-              activePage === 'account' || activePage === 'admin'
-                ? 'bg-[#EAE5DA] text-[#144536]'
-                : 'text-[#1C2420] hover:bg-[#EAE5DA]'
-            }`}
+            className={`flex h-10 w-10 items-center justify-center rounded-sm transition-colors cursor-pointer ${activePage === 'account' || activePage === 'admin'
+              ? 'bg-[#EAE5DA] text-[#144536]'
+              : 'text-[#1C2420] hover:bg-[#EAE5DA]'
+              }`}
           >
             <User className="h-[18px] w-[18px]" />
           </button>
@@ -374,11 +308,10 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => onNavigate('wishlist')}
             aria-label={`Wishlist (${wishlistCount} items)`}
-            className={`relative flex h-10 w-10 items-center justify-center rounded-sm transition-colors cursor-pointer ${
-              activePage === 'wishlist'
-                ? 'bg-[#EAE5DA] text-[#144536]'
-                : 'text-[#1C2420] hover:bg-[#EAE5DA]'
-            }`}
+            className={`relative flex h-10 w-10 items-center justify-center rounded-sm transition-colors cursor-pointer ${activePage === 'wishlist'
+              ? 'bg-[#EAE5DA] text-[#144536]'
+              : 'text-[#1C2420] hover:bg-[#EAE5DA]'
+              }`}
           >
             <Heart className="h-[18px] w-[18px]" />
             {wishlistCount > 0 && (
@@ -506,11 +439,10 @@ export const Header: React.FC<HeaderProps> = ({
               setMobileMenuOpen(false);
               onNavigate('home');
             }}
-            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${
-              activePage === 'home'
-                ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
-                : 'text-[#1C2420] hover:bg-[#F5F2EB]'
-            }`}
+            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${activePage === 'home'
+              ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
+              : 'text-[#1C2420] hover:bg-[#F5F2EB]'
+              }`}
           >
             Home
           </button>
@@ -520,17 +452,15 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => setMobileCategoriesOpen((prev) => !prev)}
               aria-expanded={mobileCategoriesOpen}
-              className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-sm ${
-                isCategoriesActive
-                  ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
-                  : 'text-[#1C2420] hover:bg-[#F5F2EB]'
-              }`}
+              className={`w-full flex items-center justify-between px-3 py-2.5 text-sm font-medium rounded-sm ${isCategoriesActive
+                ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
+                : 'text-[#1C2420] hover:bg-[#F5F2EB]'
+                }`}
             >
               <span>Categories</span>
               <ChevronDown
-                className={`h-4 w-4 transition-transform ${
-                  mobileCategoriesOpen ? 'rotate-180' : ''
-                }`}
+                className={`h-4 w-4 transition-transform ${mobileCategoriesOpen ? 'rotate-180' : ''
+                  }`}
               />
             </button>
 
@@ -563,28 +493,12 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
-              onNavigate('catalog', { filters: { newArrivalsOnly: true } });
-            }}
-            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${
-              isNewArrivalsActive
-                ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
-                : 'text-[#1C2420] hover:bg-[#F5F2EB]'
-            }`}
-          >
-            New Arrivals
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
               onNavigate('publishers-authors');
             }}
-            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${
-              isPublishersAuthorsActive
-                ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
-                : 'text-[#1C2420] hover:bg-[#F5F2EB]'
-            }`}
+            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${isPublishersAuthorsActive
+              ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
+              : 'text-[#1C2420] hover:bg-[#F5F2EB]'
+              }`}
           >
             Publishers &amp; Authors
           </button>
@@ -595,11 +509,10 @@ export const Header: React.FC<HeaderProps> = ({
               setMobileMenuOpen(false);
               onNavigate('contact');
             }}
-            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${
-              activePage === 'contact'
-                ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
-                : 'text-[#1C2420] hover:bg-[#F5F2EB]'
-            }`}
+            className={`w-full text-left px-3 py-2.5 text-sm font-medium rounded-sm ${activePage === 'contact'
+              ? 'bg-[#F5F2EB] text-[#144536] font-semibold'
+              : 'text-[#1C2420] hover:bg-[#F5F2EB]'
+              }`}
           >
             Contact Us
           </button>

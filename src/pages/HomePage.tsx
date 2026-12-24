@@ -463,7 +463,45 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 5. QURAN & TAFSIR COLLECTION ("Closer to the Quran") */}
+      {/* 5. NEW ARRIVALS PROMOTIONAL SECTION */}
+      {_storeConfig.showNewArrivals !== false && (
+        <section className="bg-[#FAF9F6] border-b border-[#E4DFD5] py-12 lg:py-14">
+          <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
+            <div className="bg-[#F2EFE9] border border-[#E4DFD5] rounded-md px-6 py-8 sm:px-10 sm:py-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div>
+                <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#144536] mb-2">
+                  New Arrivals
+                </p>
+                <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
+                  Fresh Reads, New Knowledge
+                </h2>
+                <p className="mt-2 text-sm sm:text-base text-[#525E57] max-w-xl">
+                  Explore the latest additions to our collection.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate('catalog', {
+                    filters: {
+                      language: 'All',
+                      category: 'All',
+                      categoryId: 'All',
+                      newArrivalsOnly: true,
+                    },
+                  })
+                }
+                className="h-11 px-6 bg-[#144536] text-white text-sm font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer shrink-0 self-start md:self-auto"
+              >
+                <span>Explore New Arrivals</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 6. QURAN & TAFSIR COLLECTION ("Closer to the Quran") */}
       <section className="bg-white border-b border-[#E4DFD5] py-14 lg:py-16">
         <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
           <div
@@ -529,16 +567,16 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 6. CUSTOMER REVIEWS (Only when genuine reviews exist) */}
+      {/* 7. CUSTOMER REVIEWS ("Words From Our Readers") */}
       {reviews.length > 0 && (
         <section className="bg-[#F2EFE9] border-b border-[#E4DFD5] py-14 lg:py-16">
           <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl mb-8">
               <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
-                Words from Readers Across India
+                Words From Our Readers
               </h2>
               <p className="mt-1.5 text-sm text-[#525E57]">
-                Feedback from verified readers on print quality and delivery.
+                Discover what our readers say about their experience with ILM Book Store.
               </p>
             </div>
 
@@ -587,7 +625,40 @@ export const HomePage: React.FC<HomePageProps> = ({
         </section>
       )}
 
-      {/* 7. FAQ */}
+      {/* 8. FINAL CALL-TO-ACTION */}
+      <section className="bg-white border-b border-[#E4DFD5] py-14 lg:py-16">
+        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <h2 className="font-heading text-3xl sm:text-4xl font-bold text-[#1C2420] text-balance">
+              Your Next Favourite Book Awaits.
+            </h2>
+            <p className="mt-3 text-base sm:text-[17px] text-[#525E57] leading-relaxed">
+              Explore meaningful reads and bring home the gift of knowledge.
+            </p>
+            <div className="mt-7">
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate('catalog', {
+                    filters: {
+                      language: 'All',
+                      category: 'All',
+                      categoryId: 'All',
+                      newArrivalsOnly: false,
+                    },
+                  })
+                }
+                className="h-12 px-7 bg-[#144536] text-white text-sm font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+              >
+                <span>Shop Now</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 9. FAQ */}
       <section className="mx-auto max-w-[960px] px-4 sm:px-6 lg:px-8 py-14 lg:py-16">
         <div className="text-center mb-8">
           <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">

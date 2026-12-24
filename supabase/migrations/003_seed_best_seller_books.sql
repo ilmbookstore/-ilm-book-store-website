@@ -42,7 +42,7 @@ SELECT
   NULL AS isbn,
   v.description,
   true AS is_active,
-  true AS is_featured,
+  false AS is_featured,
   false AS is_new_arrival,
   0 AS new_arrival_order,
   v.image_url

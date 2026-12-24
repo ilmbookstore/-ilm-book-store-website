@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquare,
   Package,
   Plus,
   RefreshCw,
@@ -29,11 +30,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  deleteAdminReview,
   deleteBookForAdmin,
   deleteCategorySafelyForAdmin,
   fetchAdminCarts,
   fetchAdminCustomers,
   fetchAdminOrders,
+  fetchAdminReviews,
   fetchAdminWishlists,
   fetchAllBooksForAdmin,
   fetchAllCategoriesForAdmin,
@@ -42,6 +45,7 @@ import {
   saveCategoryForAdmin,
   saveStoreConfigInSupabase,
   updateAdminOrderStatus,
+  updateAdminReview,
   uploadStoreImage,
 } from '../services/supabaseAdminService';
 import type {
@@ -52,6 +56,8 @@ import type {
   AdminWishlistRecord,
   Book,
   Category,
+  CustomerReview,
+  CustomerReviewStatus,
   StoreConfig,
 } from '../types';
 
@@ -61,6 +67,7 @@ type AdminSection =
   | 'categories'
   | 'new-arrivals'
   | 'orders'
+  | 'reviews'
   | 'customers'
   | 'wishlists'
   | 'cart'
@@ -144,6 +151,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [customers, setCustomers] = useState<AdminCustomerSummary[]>([]);
   const [wishlists, setWishlists] = useState<AdminWishlistRecord[]>([]);
   const [carts, setCarts] = useState<AdminCartRecord[]>([]);
+  const [reviews, setReviews] = useState<CustomerReview[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -173,6 +181,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [customerSearch, setCustomerSearch] = useState('');
 
+  // Customer Reviews management state
+  const [reviewStatusFilter, setReviewStatusFilter] = useState<'all' | CustomerReviewStatus>('all');
+  const [reviewSearch, setReviewSearch] = useState('');
+  const [editingReview, setEditingReview] = useState<CustomerReview | null>(null);
+
   // Storefront Settings form
   const [configDraft, setConfigDraft] = useState<StoreConfig>(storeConfig);
   const [announcementsText, setAnnouncementsText] = useState(
@@ -191,7 +204,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const loadAllAdminData = useCallback(async () => {
     setLoading(true);
     try {
-      const [bookRows, categoryRows, orderRows, customerRows, wishlistRows, cartRows] =
+      const [bookRows, categoryRows, orderRows, customerRows, wishlistRows, cartRows, reviewRows] =
         await Promise.all([
           fetchAllBooksForAdmin(),
           fetchAllCategoriesForAdmin(),
@@ -199,6 +212,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           fetchAdminCustomers(),
           fetchAdminWishlists(),
           fetchAdminCarts(),
+          fetchAdminReviews(),
         ]);
 
       setBooks(bookRows);
@@ -207,6 +221,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       setCustomers(customerRows);
       setWishlists(wishlistRows);
       setCarts(cartRows);
+      setReviews(reviewRows);
     } catch (err) {
       notify(
         'error',
@@ -630,6 +645,126 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // Handlers: Customer Reviews
+  // ---------------------------------------------------------------------------
+
+  const pendingReviewsCount = useMemo(
+    () => reviews.filter((r) => r.status === 'pending').length,
+    [reviews],
+  );
+
+  const approvedReviewsCount = useMemo(
+    () => reviews.filter((r) => r.status === 'approved').length,
+    [reviews],
+  );
+
+  const rejectedReviewsCount = useMemo(
+    () => reviews.filter((r) => r.status === 'rejected').length,
+    [reviews],
+  );
+
+  const filteredReviews = useMemo(() => {
+    const q = reviewSearch.trim().toLowerCase();
+    return reviews.filter((rev) => {
+      if (reviewStatusFilter !== 'all' && rev.status !== reviewStatusFilter) return false;
+      if (!q) return true;
+      return (
+        rev.customerName.toLowerCase().includes(q) ||
+        (rev.customerEmail || '').toLowerCase().includes(q) ||
+        rev.reviewTitle.toLowerCase().includes(q) ||
+        rev.reviewMessage.toLowerCase().includes(q)
+      );
+    });
+  }, [reviews, reviewSearch, reviewStatusFilter]);
+
+  const handleReviewStatusChange = async (
+    review: CustomerReview,
+    nextStatus: CustomerReviewStatus,
+  ) => {
+    setBusyAction(`review-${review.id}`);
+    try {
+      await updateAdminReview(review.id, {
+        status: nextStatus,
+        ...(nextStatus !== 'approved' ? { is_featured: false } : {}),
+      });
+      await loadAllAdminData();
+      await onStorefrontRefresh();
+      notify('success', `Review marked as ${nextStatus}.`);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to update review status.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleToggleReviewFeatured = async (review: CustomerReview) => {
+    setBusyAction(`review-feature-${review.id}`);
+    try {
+      await updateAdminReview(review.id, {
+        is_featured: !review.isFeatured,
+      });
+      await loadAllAdminData();
+      await onStorefrontRefresh();
+      notify(
+        'success',
+        review.isFeatured
+          ? 'Review removed from featured homepage highlights.'
+          : 'Review marked as featured for homepage display.',
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to update featured flag.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSaveEditedReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingReview) return;
+    setBusyAction('save-review-edit');
+    try {
+      await updateAdminReview(editingReview.id, {
+        customer_name: editingReview.customerName.trim(),
+        customer_email: (editingReview.customerEmail || '').trim().toLowerCase(),
+        rating: Math.min(5, Math.max(1, Number(editingReview.rating) || 5)),
+        review_title: editingReview.reviewTitle.trim() || null,
+        review_message: editingReview.reviewMessage.trim(),
+        status: editingReview.status,
+        is_featured: editingReview.status === 'approved' ? editingReview.isFeatured : false,
+      });
+      setEditingReview(null);
+      await loadAllAdminData();
+      await onStorefrontRefresh();
+      notify('success', 'Customer review updated.');
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to save review changes.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeleteReview = async (review: CustomerReview) => {
+    if (
+      !window.confirm(
+        `Delete review from "${review.customerName}"? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setBusyAction(`delete-review-${review.id}`);
+    try {
+      await deleteAdminReview(review.id);
+      await loadAllAdminData();
+      await onStorefrontRefresh();
+      notify('success', 'Review deleted.');
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to delete review.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusyAction('save-settings');
@@ -682,6 +817,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       label: 'Orders',
       icon: <ShoppingBag size={17} />,
       badge: orders.length,
+    },
+    {
+      id: 'reviews',
+      label: 'Customer Reviews',
+      icon: <MessageSquare size={17} />,
+      badge: pendingReviewsCount > 0 ? pendingReviewsCount : reviews.length,
     },
     {
       id: 'customers',
@@ -2329,6 +2470,394 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </div>
                 )}
               </div>
+            </section>
+          )}
+
+          {/* ---------------------------------------------------------------
+              CUSTOMER REVIEWS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'reviews' && (
+            <section className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h1 className="font-serif text-2xl font-bold text-[#1C2420]">
+                    Customer Reviews
+                  </h1>
+                  <p className="text-sm text-[#525E57]">
+                    Moderate reader feedback before it appears on the storefront.
+                  </p>
+                </div>
+              </div>
+
+              {/* Summary Counters */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white border border-[#E4DFD5] rounded-2xl p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#525E57]">
+                    Total Reviews
+                  </p>
+                  <p className="font-serif text-2xl font-bold text-[#1C2420] mt-1">
+                    {reviews.length}
+                  </p>
+                </div>
+                <div className="bg-white border border-[#E4DFD5] rounded-2xl p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#8E6A1C]">
+                    Pending Review
+                  </p>
+                  <p className="font-serif text-2xl font-bold text-[#8E6A1C] mt-1">
+                    {pendingReviewsCount}
+                  </p>
+                </div>
+                <div className="bg-white border border-[#E4DFD5] rounded-2xl p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#144536]">
+                    Approved
+                  </p>
+                  <p className="font-serif text-2xl font-bold text-[#144536] mt-1">
+                    {approvedReviewsCount}
+                  </p>
+                </div>
+                <div className="bg-white border border-[#E4DFD5] rounded-2xl p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#8C2D2D]">
+                    Rejected
+                  </p>
+                  <p className="font-serif text-2xl font-bold text-[#8C2D2D] mt-1">
+                    {rejectedReviewsCount}
+                  </p>
+                </div>
+              </div>
+
+              {/* Filters & Search */}
+              <div className="bg-white border border-[#E4DFD5] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      { key: 'all', label: `All (${reviews.length})` },
+                      { key: 'pending', label: `Pending (${pendingReviewsCount})` },
+                      { key: 'approved', label: `Approved (${approvedReviewsCount})` },
+                      { key: 'rejected', label: `Rejected (${rejectedReviewsCount})` },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setReviewStatusFilter(tab.key)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                        reviewStatusFilter === tab.key
+                          ? 'bg-[#144536] text-white'
+                          : 'bg-[#FAF9F6] border border-[#E4DFD5] text-[#525E57] hover:border-[#144536]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative flex-1 min-w-[220px] max-w-sm">
+                  <Search
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#525E57]"
+                  />
+                  <input
+                    type="search"
+                    value={reviewSearch}
+                    onChange={(e) => setReviewSearch(e.target.value)}
+                    placeholder="Search by customer name or email..."
+                    className="w-full h-10 pl-9 pr-3 bg-[#FAF9F6] border border-[#E4DFD5] rounded-xl text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Edit Review Modal */}
+              {editingReview && (
+                <form
+                  onSubmit={handleSaveEditedReview}
+                  className="bg-white border-2 border-[#144536] rounded-2xl p-6 space-y-4 shadow-sm"
+                >
+                  <div className="flex items-center justify-between gap-4 border-b border-[#E4DFD5] pb-3">
+                    <h2 className="font-serif text-lg font-bold text-[#1C2420]">
+                      Edit Customer Review
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setEditingReview(null)}
+                      className="p-1.5 rounded-lg text-[#525E57] hover:bg-[#F2EFE9] cursor-pointer"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#1C2420] mb-1">
+                        Customer Name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={editingReview.customerName}
+                        onChange={(e) =>
+                          setEditingReview((p) =>
+                            p ? { ...p, customerName: e.target.value } : null,
+                          )
+                        }
+                        className="w-full h-10 px-3 bg-[#FAF9F6] border border-[#E4DFD5] rounded-xl text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#1C2420] mb-1">
+                        Customer Email
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={editingReview.customerEmail || ''}
+                        onChange={(e) =>
+                          setEditingReview((p) =>
+                            p ? { ...p, customerEmail: e.target.value } : null,
+                          )
+                        }
+                        className="w-full h-10 px-3 bg-[#FAF9F6] border border-[#E4DFD5] rounded-xl text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#1C2420] mb-1">
+                        Rating (1–5)
+                      </label>
+                      <select
+                        value={editingReview.rating}
+                        onChange={(e) =>
+                          setEditingReview((p) =>
+                            p ? { ...p, rating: Number(e.target.value) } : null,
+                          )
+                        }
+                        className="w-full h-10 px-3 bg-[#FAF9F6] border border-[#E4DFD5] rounded-xl text-sm"
+                      >
+                        {[5, 4, 3, 2, 1].map((r) => (
+                          <option key={r} value={r}>
+                            {r} Star{r > 1 ? 's' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#1C2420] mb-1">
+                        Moderation Status
+                      </label>
+                      <select
+                        value={editingReview.status}
+                        onChange={(e) =>
+                          setEditingReview((p) =>
+                            p
+                              ? {
+                                  ...p,
+                                  status: e.target.value as CustomerReviewStatus,
+                                  isFeatured:
+                                    e.target.value === 'approved' ? p.isFeatured : false,
+                                }
+                              : null,
+                          )
+                        }
+                        className="w-full h-10 px-3 bg-[#FAF9F6] border border-[#E4DFD5] rounded-xl text-sm"
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1C2420] mb-1">
+                      Review Title
+                    </label>
+                    <input
+                      type="text"
+                      value={editingReview.reviewTitle}
+                      onChange={(e) =>
+                        setEditingReview((p) =>
+                          p ? { ...p, reviewTitle: e.target.value } : null,
+                        )
+                      }
+                      className="w-full h-10 px-3 bg-[#FAF9F6] border border-[#E4DFD5] rounded-xl text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1C2420] mb-1">
+                      Review Message
+                    </label>
+                    <textarea
+                      required
+                      rows={3}
+                      value={editingReview.reviewMessage}
+                      onChange={(e) =>
+                        setEditingReview((p) =>
+                          p ? { ...p, reviewMessage: e.target.value } : null,
+                        )
+                      }
+                      className="w-full p-3 bg-[#FAF9F6] border border-[#E4DFD5] rounded-xl text-sm"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1C2420] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editingReview.isFeatured}
+                        disabled={editingReview.status !== 'approved'}
+                        onChange={(e) =>
+                          setEditingReview((p) =>
+                            p ? { ...p, isFeatured: e.target.checked } : null,
+                          )
+                        }
+                        className="accent-[#144536] w-4 h-4"
+                      />
+                      Feature on Homepage (Approved reviews only)
+                    </label>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingReview(null)}
+                        className="px-4 h-9 rounded-xl border border-[#E4DFD5] text-xs font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={busyAction === 'save-review-edit'}
+                        className="px-4 h-9 rounded-xl bg-[#144536] hover:bg-[#0E3328] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        {busyAction === 'save-review-edit' ? 'Saving...' : 'Save Changes'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              {/* Reviews List */}
+              {filteredReviews.length === 0 ? (
+                <div className="bg-white border border-[#E4DFD5] rounded-2xl p-10 text-center text-sm text-[#525E57]">
+                  {reviews.length === 0
+                    ? 'No customer reviews submitted yet (or run SQL migration 004_customer_reviews_table.sql in Supabase).'
+                    : 'No reviews match the selected filter or search.'}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {filteredReviews.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="bg-white border border-[#E4DFD5] rounded-2xl p-5 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E4DFD5] pb-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="font-serif font-bold text-base text-[#1C2420]">
+                              {rev.customerName}
+                            </h2>
+                            <span
+                              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full capitalize ${
+                                rev.status === 'approved'
+                                  ? 'bg-[#E6F1ED] text-[#144536]'
+                                  : rev.status === 'rejected'
+                                    ? 'bg-red-50 text-red-700'
+                                    : 'bg-[#FFF4DB] text-[#8E6A1C]'
+                              }`}
+                            >
+                              {rev.status}
+                            </span>
+                            {rev.isFeatured && (
+                              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F7F2E4] border border-[#D9BC7A] text-[#7A5B1A]">
+                                Featured on Homepage
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#525E57]">
+                            {rev.customerEmail || 'No email'} ·{' '}
+                            {new Date(rev.createdAt).toLocaleString('en-IN')}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-0.5 text-[#B68D40]">
+                          {Array.from({ length: rev.rating }).map((_, idx) => (
+                            <Star key={idx} size={15} className="fill-[#B68D40]" />
+                          ))}
+                          <span className="ml-1.5 text-xs font-semibold text-[#1C2420]">
+                            ({rev.rating}/5)
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        {rev.reviewTitle && (
+                          <p className="font-semibold text-sm text-[#1C2420] mb-1">
+                            {rev.reviewTitle}
+                          </p>
+                        )}
+                        <p className="text-sm text-[#45504A] leading-relaxed">
+                          {rev.reviewMessage}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#F0ECE3]">
+                        {rev.status !== 'approved' && (
+                          <button
+                            type="button"
+                            disabled={busyAction === `review-${rev.id}`}
+                            onClick={() => handleReviewStatusChange(rev, 'approved')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#144536] hover:bg-[#0E3328] text-white text-xs font-semibold cursor-pointer"
+                          >
+                            <Check size={13} />
+                            Approve
+                          </button>
+                        )}
+                        {rev.status !== 'rejected' && (
+                          <button
+                            type="button"
+                            disabled={busyAction === `review-${rev.id}`}
+                            onClick={() => handleReviewStatusChange(rev, 'rejected')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold cursor-pointer"
+                          >
+                            <X size={13} />
+                            Reject
+                          </button>
+                        )}
+                        {rev.status === 'approved' && (
+                          <button
+                            type="button"
+                            disabled={busyAction === `review-feature-${rev.id}`}
+                            onClick={() => handleToggleReviewFeatured(rev)}
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                              rev.isFeatured
+                                ? 'bg-[#FFF4DB] border border-[#D9BC7A] text-[#7A5B1A]'
+                                : 'border border-[#E4DFD5] text-[#525E57] hover:border-[#144536]'
+                            }`}
+                          >
+                            <Star size={13} />
+                            {rev.isFeatured ? 'Unfeature' : 'Feature on Homepage'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setEditingReview({ ...rev })}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E4DFD5] hover:border-[#144536] text-xs font-semibold cursor-pointer"
+                        >
+                          <Edit3 size={13} />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyAction === `delete-review-${rev.id}`}
+                          onClick={() => handleDeleteReview(rev)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold cursor-pointer"
+                        >
+                          <Trash2 size={13} />
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           )}
 

@@ -1,6 +1,6 @@
 import { STORE_IMAGES } from '../data/catalog';
 import { supabase } from '../lib/supabase';
-import type { Book, Category, StoreConfig } from '../types';
+import type { Book, Category, CustomerReview, StoreConfig } from '../types';
 
 export interface StoreCategoryItem {
   id: string;
@@ -337,4 +337,63 @@ export async function fetchStoreConfigFromSupabase(): Promise<StoreConfig | null
     storeEmail: String(data.store_email || 'care@ilmbookstore.in'),
     showNewArrivals: data.show_new_arrivals !== false,
   };
+}
+
+export async function fetchApprovedCustomerReviewsFromSupabase(): Promise<CustomerReview[]> {
+  const { data, error } = await supabase
+    .from('approved_reviews')
+    .select('id, customer_name, rating, review_title, review_message, book_id, is_featured, created_at')
+    .order('is_featured', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(24);
+
+  if (error) {
+    // Gracefully return empty if reviews migration hasn't been executed yet
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      return [];
+    }
+    throw new Error(`Failed to load reviews: ${error.message}`);
+  }
+
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    customerName: String(row.customer_name || 'Verified Reader'),
+    rating: Math.min(5, Math.max(1, Number(row.rating ?? 5))),
+    reviewTitle: row.review_title ? String(row.review_title) : '',
+    reviewMessage: String(row.review_message || ''),
+    bookId: row.book_id ? String(row.book_id) : null,
+    status: 'approved',
+    isFeatured: Boolean(row.is_featured),
+    createdAt: String(row.created_at),
+  }));
+}
+
+export async function submitCustomerReviewToSupabase(payload: {
+  customerName: string;
+  customerEmail: string;
+  rating: number;
+  reviewTitle?: string;
+  reviewMessage: string;
+  bookId?: string | null;
+}): Promise<void> {
+  const cleanName = payload.customerName.trim().slice(0, 100);
+  const cleanEmail = payload.customerEmail.trim().toLowerCase().slice(0, 160);
+  const cleanMessage = payload.reviewMessage.trim().slice(0, 2000);
+  const cleanTitle = payload.reviewTitle?.trim().slice(0, 160) || null;
+  const clampedRating = Math.min(5, Math.max(1, Math.round(Number(payload.rating) || 5)));
+
+  const { error } = await supabase.from('reviews').insert({
+    customer_name: cleanName,
+    customer_email: cleanEmail,
+    rating: clampedRating,
+    review_title: cleanTitle,
+    review_message: cleanMessage,
+    book_id: payload.bookId || null,
+    status: 'pending',
+    is_featured: false,
+  });
+
+  if (error) {
+    throw new Error(`Unable to submit review: ${error.message}`);
+  }
 }

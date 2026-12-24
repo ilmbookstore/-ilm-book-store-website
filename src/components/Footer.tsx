@@ -8,6 +8,7 @@ interface FooterProps {
   categories?: Category[];
   isAdmin?: boolean;
   onNavigate: (page: AppPage, opts?: { filters?: Partial<CatalogFilters> }) => void;
+  onOpenWriteReview?: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -15,6 +16,7 @@ export const Footer: React.FC<FooterProps> = ({
   categories = [],
   isAdmin = false,
   onNavigate,
+  onOpenWriteReview,
 }) => {
   const footerCategories = resolveStoreCategories(categories);
   return (
@@ -238,6 +240,17 @@ export const Footer: React.FC<FooterProps> = ({
                   Contact &amp; Book Sourcing
                 </button>
               </li>
+              {onOpenWriteReview && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={onOpenWriteReview}
+                    className="hover:text-white transition-colors cursor-pointer"
+                  >
+                    Write a Review
+                  </button>
+                </li>
+              )}
               <li>
                 <button
                   type="button"

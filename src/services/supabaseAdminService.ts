@@ -6,6 +6,8 @@ import type {
   AdminWishlistRecord,
   Book,
   Category,
+  CustomerReview,
+  CustomerReviewStatus,
   StoreConfig,
 } from '../types';
 
@@ -510,4 +512,70 @@ export async function fetchAdminCarts(): Promise<AdminCartRecord[]> {
       updatedAt: String(row.updated_at),
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Admin Customer Reviews CRUD
+// ---------------------------------------------------------------------------
+
+export async function fetchAdminReviews(): Promise<CustomerReview[]> {
+  const { data, error } = await supabase
+    .from('reviews')
+    .select(
+      'id, customer_name, customer_email, rating, review_title, review_message, book_id, status, is_featured, created_at, updated_at',
+    )
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01') return [];
+    throw new Error(`Failed to load customer reviews: ${error.message}`);
+  }
+
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    customerName: String(row.customer_name || ''),
+    customerEmail: String(row.customer_email || ''),
+    rating: Math.min(5, Math.max(1, Number(row.rating ?? 5))),
+    reviewTitle: row.review_title ? String(row.review_title) : '',
+    reviewMessage: String(row.review_message || ''),
+    bookId: row.book_id ? String(row.book_id) : null,
+    status: (row.status as CustomerReviewStatus) || 'pending',
+    isFeatured: Boolean(row.is_featured),
+    createdAt: String(row.created_at),
+    updatedAt: row.updated_at ? String(row.updated_at) : undefined,
+  }));
+}
+
+export async function updateAdminReview(
+  reviewId: string,
+  updates: Partial<{
+    customer_name: string;
+    customer_email: string;
+    rating: number;
+    review_title: string | null;
+    review_message: string;
+    status: CustomerReviewStatus;
+    is_featured: boolean;
+  }>,
+): Promise<void> {
+  const payload = { ...updates };
+  if (payload.status && payload.status !== 'approved') {
+    payload.is_featured = false;
+  }
+
+  const { error } = await supabase
+    .from('reviews')
+    .update(payload)
+    .eq('id', reviewId);
+
+  if (error) {
+    throw new Error(`Failed to update review: ${error.message}`);
+  }
+}
+
+export async function deleteAdminReview(reviewId: string): Promise<void> {
+  const { error } = await supabase.from('reviews').delete().eq('id', reviewId);
+  if (error) {
+    throw new Error(`Failed to delete review: ${error.message}`);
+  }
 }

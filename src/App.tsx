@@ -13,7 +13,9 @@ import {
   fetchActiveBookByIdFromSupabase,
   fetchActiveBooksFromSupabase,
   fetchActiveCategoriesFromSupabase,
+  fetchApprovedCustomerReviewsFromSupabase,
   fetchStoreConfigFromSupabase,
+  submitCustomerReviewToSupabase,
 } from './services/supabaseCatalogService';
 import {
   addCustomerWishlistItem,
@@ -52,6 +54,7 @@ import type {
   CatalogFilters,
   Category,
   CustomerRecord,
+  CustomerReview,
   Order,
   PaymentMethod,
   Review,
@@ -142,6 +145,8 @@ export default function App() {
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [customerReviews, setCustomerReviews] = useState<CustomerReview[]>([]);
+  const [reviewFormSignal, setReviewFormSignal] = useState(0);
   const [storeConfig, setStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -259,10 +264,19 @@ export default function App() {
   }, []);
 
   // Load store config & reviews
+  const loadSupabaseCustomerReviews = useCallback(async () => {
+    try {
+      const approved = await fetchApprovedCustomerReviewsFromSupabase();
+      setCustomerReviews(approved);
+    } catch {
+      // Gracefully keep empty if reviews migration hasn't been executed yet
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     void (async () => {
-      await loadSupabaseStoreConfig();
+      await Promise.all([loadSupabaseStoreConfig(), loadSupabaseCustomerReviews()]);
       const cloudReviews = await fetchReviewsFromCloud();
       if (!active) return;
       setReviews(cloudReviews);
@@ -270,7 +284,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [loadSupabaseStoreConfig]);
+  }, [loadSupabaseCustomerReviews, loadSupabaseStoreConfig]);
 
   // Persist guest cart in localStorage
   useEffect(() => {
@@ -744,7 +758,11 @@ export default function App() {
           adminUser={adminUser}
           storeConfig={storeConfig}
           onStorefrontRefresh={async () => {
-            await Promise.all([loadSupabaseCatalog(), loadSupabaseStoreConfig()]);
+            await Promise.all([
+              loadSupabaseCatalog(),
+              loadSupabaseStoreConfig(),
+              loadSupabaseCustomerReviews(),
+            ]);
           }}
           onSignOut={async () => {
             await signOutSupabase();
@@ -783,6 +801,8 @@ export default function App() {
               books={books}
               categories={categories}
               reviews={reviews}
+              customerReviews={customerReviews}
+              openReviewFormSignal={reviewFormSignal}
               storeConfig={storeConfig}
               wishlistIds={wishlistIds}
               loading={catalogLoading}
@@ -792,6 +812,7 @@ export default function App() {
               onAddToCart={handleAddToCart}
               onNavigate={handleNavigate}
               onSubscribeNewsletter={handleSubscribeNewsletter}
+              onSubmitCustomerReview={submitCustomerReviewToSupabase}
             />
           )}
 
@@ -970,6 +991,10 @@ export default function App() {
           categories={categories}
           isAdmin={isAdmin}
           onNavigate={handleNavigate}
+          onOpenWriteReview={() => {
+            handleNavigate('home');
+            setReviewFormSignal((n) => n + 1);
+          }}
         />
 
         <CartDrawer

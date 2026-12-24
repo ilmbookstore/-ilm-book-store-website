@@ -18,6 +18,7 @@ import type {
   Book,
   CatalogFilters,
   Category,
+  CustomerReview,
   Review,
   StoreConfig,
 } from '../types';
@@ -50,6 +51,8 @@ interface HomePageProps {
   books: Book[];
   categories: Category[];
   reviews: Review[];
+  customerReviews?: CustomerReview[];
+  openReviewFormSignal?: number;
   storeConfig: StoreConfig;
   wishlistIds: string[];
   loading?: boolean;
@@ -62,12 +65,24 @@ interface HomePageProps {
     opts?: { bookId?: string; articleId?: string; filters?: Partial<CatalogFilters> },
   ) => void;
   onSubscribeNewsletter: (email: string) => Promise<void>;
+  onSubmitCustomerReview?: (payload: {
+    customerName: string;
+    customerEmail: string;
+    rating: number;
+    reviewTitle?: string;
+    reviewMessage: string;
+  }) => Promise<void>;
 }
+
+const REVIEW_COOLDOWN_KEY = 'ilm_last_review_submit_v1';
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const HomePage: React.FC<HomePageProps> = ({
   books,
   categories,
   reviews,
+  customerReviews = [],
+  openReviewFormSignal = 0,
   storeConfig: _storeConfig,
   wishlistIds,
   loading = false,
@@ -77,15 +92,37 @@ export const HomePage: React.FC<HomePageProps> = ({
   onAddToCart,
   onNavigate,
   onSubscribeNewsletter,
+  onSubmitCustomerReview,
 }) => {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [failedCategoryImages, setFailedCategoryImages] = useState<Record<string, boolean>>({});
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterBusy, setNewsletterBusy] = useState(false);
   const [newsletterDone, setNewsletterDone] = useState(false);
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [revName, setRevName] = useState('');
+  const [revEmail, setRevEmail] = useState('');
+  const [revRating, setRevRating] = useState(5);
+  const [revTitle, setRevTitle] = useState('');
+  const [revMessage, setRevMessage] = useState('');
+  const [revHoneypot, setRevHoneypot] = useState('');
+  const [revBusy, setRevBusy] = useState(false);
+  const [revError, setRevError] = useState('');
+  const [revSuccess, setRevSuccess] = useState(false);
+  const reviewsSectionRef = useRef<HTMLElement>(null);
   const categoriesTrackRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+
+  useEffect(() => {
+    if (openReviewFormSignal > 0) {
+      setShowReviewForm(true);
+      setRevSuccess(false);
+      window.setTimeout(() => {
+        reviewsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    }
+  }, [openReviewFormSignal]);
 
   const featuredCategories = useMemo(
     () => resolveStoreCategories(categories),
@@ -121,20 +158,6 @@ export const HomePage: React.FC<HomePageProps> = ({
     [featuredCategories],
   );
 
-  const quranBooks = useMemo(
-    () =>
-      books
-        .filter(
-          (b) =>
-            b.isFeatured ||
-            b.isFeaturedQuran ||
-            (quranCategory?.dbId && b.categoryId === quranCategory.dbId) ||
-            b.category.toLowerCase().includes('quran'),
-        )
-        .slice(0, 3),
-    [books, quranCategory],
-  );
-
   const bestSellerBooks = useMemo(() => {
     const picked: Book[] = [];
     const seenIds = new Set<string>();
@@ -157,6 +180,136 @@ export const HomePage: React.FC<HomePageProps> = ({
 
     return picked.slice(0, 4);
   }, [books]);
+
+  const bestSellerIds = useMemo(
+    () => new Set(bestSellerBooks.map((b) => b.id)),
+    [bestSellerBooks],
+  );
+
+  const quranBooks = useMemo(
+    () =>
+      books
+        .filter(
+          (b) =>
+            !bestSellerIds.has(b.id) &&
+            ((quranCategory?.dbId && b.categoryId === quranCategory.dbId) ||
+              b.categorySlug === 'quran-tafseer' ||
+              b.category.toLowerCase().includes('quran')),
+        )
+        .slice(0, 3),
+    [books, bestSellerIds, quranCategory],
+  );
+
+  const displayReviews = useMemo(() => {
+    if (customerReviews.length > 0) {
+      return [...customerReviews]
+        .filter((r) => r.status === 'approved')
+        .sort(
+          (a, b) =>
+            Number(b.isFeatured) - Number(a.isFeatured) ||
+            b.createdAt.localeCompare(a.createdAt),
+        );
+    }
+    return reviews.map((r) => ({
+      id: r.id,
+      customerName: r.authorName,
+      rating: r.rating,
+      reviewTitle: r.title,
+      reviewMessage: r.comment,
+      bookId: r.bookId,
+      status: 'approved' as const,
+      isFeatured: false,
+      createdAt: r.createdAt,
+      city: r.city,
+    }));
+  }, [customerReviews, reviews]);
+
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRevError('');
+    setRevSuccess(false);
+
+    // Honeypot anti-spam check
+    if (revHoneypot.trim().length > 0) {
+      setRevSuccess(true);
+      return;
+    }
+
+    const cleanName = revName.trim();
+    const cleanEmail = revEmail.trim().toLowerCase();
+    const cleanMessage = revMessage.trim();
+
+    if (cleanName.length < 2) {
+      setRevError('Please enter your full name (at least 2 characters).');
+      return;
+    }
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      setRevError('Please enter a valid email address.');
+      return;
+    }
+    if (cleanMessage.length < 5) {
+      setRevError('Please write a review message of at least 5 characters.');
+      return;
+    }
+
+    // Prevent rapid duplicate submissions
+    try {
+      const rawPrev = window.localStorage.getItem(REVIEW_COOLDOWN_KEY);
+      if (rawPrev) {
+        const parsed = JSON.parse(rawPrev) as { ts?: number; sig?: string };
+        const sig = `${cleanEmail}::${cleanMessage.toLowerCase()}`;
+        if (parsed.ts && Date.now() - parsed.ts < 60_000) {
+          setRevError(
+            parsed.sig === sig
+              ? 'This review was just submitted and is pending approval.'
+              : 'Please wait a minute before submitting another review.',
+          );
+          return;
+        }
+      }
+    } catch {
+      // Ignore storage availability errors
+    }
+
+    if (!onSubmitCustomerReview) {
+      setRevError('Review submissions are temporarily unavailable.');
+      return;
+    }
+
+    setRevBusy(true);
+    try {
+      await onSubmitCustomerReview({
+        customerName: cleanName,
+        customerEmail: cleanEmail,
+        rating: revRating,
+        reviewTitle: revTitle.trim() || undefined,
+        reviewMessage: cleanMessage,
+      });
+      try {
+        window.localStorage.setItem(
+          REVIEW_COOLDOWN_KEY,
+          JSON.stringify({
+            ts: Date.now(),
+            sig: `${cleanEmail}::${cleanMessage.toLowerCase()}`,
+          }),
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+      setRevName('');
+      setRevEmail('');
+      setRevRating(5);
+      setRevTitle('');
+      setRevMessage('');
+      setRevSuccess(true);
+    } catch (err) {
+      setRevError(
+        err instanceof Error ? err.message : 'Unable to submit your review right now.',
+      );
+    } finally {
+      setRevBusy(false);
+    }
+  };
 
   const faqs = useMemo(() => STORE_FAQS.slice(0, 5), []);
 
@@ -575,44 +728,245 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 7. CUSTOMER REVIEWS ("Words From Our Readers") */}
-      <section className="bg-[#F2EFE9] border-b border-[#E4DFD5] py-14 lg:py-16">
+      <section
+        id="customer-reviews"
+        ref={reviewsSectionRef}
+        className="bg-[#F2EFE9] border-b border-[#E4DFD5] py-14 lg:py-16"
+      >
         <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl mb-8">
-            <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
-              Words From Our Readers
-            </h2>
-            <p className="mt-1.5 text-sm text-[#525E57]">
-              Discover what our readers say about their experience with ILM Book Store.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div className="max-w-2xl">
+              <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
+                Words From Our Readers
+              </h2>
+              <p className="mt-1.5 text-sm text-[#525E57]">
+                Discover what our readers say about their experience with ILM Book Store.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowReviewForm((prev) => !prev);
+                setRevError('');
+                setRevSuccess(false);
+              }}
+              className="h-10 px-5 bg-[#144536] text-white text-xs sm:text-sm font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center justify-center whitespace-nowrap cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              {showReviewForm ? 'Close Review Form' : 'Write a Review'}
+            </button>
           </div>
 
-          {reviews.length > 0 ? (
+          {showReviewForm && (
+            <form
+              onSubmit={handleReviewSubmit}
+              className="bg-white border border-[#E4DFD5] rounded-md p-6 sm:p-8 mb-8 space-y-4"
+            >
+              <div>
+                <h3 className="font-heading text-xl font-bold text-[#1C2420]">
+                  Share Your Experience
+                </h3>
+                <p className="mt-1 text-xs sm:text-sm text-[#525E57]">
+                  Submitted reviews are verified by our team before appearing publicly. Your email is kept private.
+                </p>
+              </div>
+
+              {revError && (
+                <div className="p-3 bg-[#FDF2F2] border border-[#E8B8B8] rounded-sm text-xs sm:text-sm text-[#8C2D2D]">
+                  {revError}
+                </div>
+              )}
+
+              {revSuccess && (
+                <div className="p-3.5 bg-[#EAF2EE] border border-[#B8D5C7] rounded-sm text-xs sm:text-sm text-[#144536] font-medium">
+                  Thank you! Your review has been submitted and is pending admin approval.
+                </div>
+              )}
+
+              {/* Honeypot field for automated spam filtering */}
+              <div className="hidden" aria-hidden="true">
+                <label htmlFor="review-website-field">Website</label>
+                <input
+                  id="review-website-field"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={revHoneypot}
+                  onChange={(e) => setRevHoneypot(e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="store-review-name"
+                    className="block text-xs font-semibold text-[#1C2420] mb-1.5"
+                  >
+                    Customer Name *
+                  </label>
+                  <input
+                    id="store-review-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={revName}
+                    onChange={(e) => setRevName(e.target.value)}
+                    placeholder="Your full name"
+                    className="w-full h-10 px-3 bg-[#FAF9F6] border border-[#D8D1C4] rounded-sm text-sm text-[#1C2420] focus:outline-none focus:border-[#144536]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="store-review-email"
+                    className="block text-xs font-semibold text-[#1C2420] mb-1.5"
+                  >
+                    Email Address *
+                  </label>
+                  <input
+                    id="store-review-email"
+                    type="email"
+                    required
+                    maxLength={160}
+                    value={revEmail}
+                    onChange={(e) => setRevEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full h-10 px-3 bg-[#FAF9F6] border border-[#D8D1C4] rounded-sm text-sm text-[#1C2420] focus:outline-none focus:border-[#144536]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                <div>
+                  <span className="block text-xs font-semibold text-[#1C2420] mb-1.5">
+                    Star Rating *
+                  </span>
+                  <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Star rating">
+                    {[1, 2, 3, 4, 5].map((starVal) => (
+                      <button
+                        key={starVal}
+                        type="button"
+                        onClick={() => setRevRating(starVal)}
+                        aria-label={`${starVal} star${starVal > 1 ? 's' : ''}`}
+                        aria-pressed={revRating === starVal}
+                        className="p-1.5 rounded-sm border border-[#E4DFD5] bg-[#FAF9F6] hover:border-[#B68D40] cursor-pointer"
+                      >
+                        <Star
+                          className={`h-4 w-4 ${
+                            starVal <= revRating
+                              ? 'fill-[#B68D40] text-[#B68D40]'
+                              : 'text-[#CFC8BA]'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                    <span className="ml-2 text-xs font-medium text-[#525E57]">
+                      {revRating} / 5
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="store-review-title"
+                    className="block text-xs font-semibold text-[#1C2420] mb-1.5"
+                  >
+                    Review Title <span className="font-normal text-[#525E57]">(optional)</span>
+                  </label>
+                  <input
+                    id="store-review-title"
+                    type="text"
+                    maxLength={160}
+                    value={revTitle}
+                    onChange={(e) => setRevTitle(e.target.value)}
+                    placeholder="e.g. Authentic binding and quick delivery"
+                    className="w-full h-10 px-3 bg-[#FAF9F6] border border-[#D8D1C4] rounded-sm text-sm text-[#1C2420] focus:outline-none focus:border-[#144536]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="store-review-message"
+                  className="block text-xs font-semibold text-[#1C2420] mb-1.5"
+                >
+                  Review Message *
+                </label>
+                <textarea
+                  id="store-review-message"
+                  required
+                  rows={3}
+                  minLength={5}
+                  maxLength={2000}
+                  value={revMessage}
+                  onChange={(e) => setRevMessage(e.target.value)}
+                  placeholder="Share your thoughts on book quality, packaging, or delivery..."
+                  className="w-full p-3 bg-[#FAF9F6] border border-[#D8D1C4] rounded-sm text-sm text-[#1C2420] focus:outline-none focus:border-[#144536]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowReviewForm(false)}
+                  className="h-10 px-4 bg-white border border-[#CFC8BA] text-[#1C2420] text-xs font-semibold rounded-sm hover:border-[#144536] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={revBusy}
+                  className="h-10 px-6 bg-[#144536] text-white text-xs sm:text-sm font-semibold rounded-sm hover:bg-[#0E3328] disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  {revBusy ? 'Submitting...' : 'Submit Review'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {displayReviews.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {reviews.slice(0, 6).map((rev) => {
-                const reviewedBook = books.find((b) => b.id === rev.bookId);
+              {displayReviews.slice(0, 6).map((rev) => {
+                const reviewedBook = rev.bookId
+                  ? books.find((b) => b.id === rev.bookId)
+                  : undefined;
+                const cityLabel = 'city' in rev && rev.city ? rev.city : undefined;
                 return (
                   <div
                     key={rev.id}
-                    className="flex flex-col justify-between p-6 bg-white border border-[#E4DFD5] rounded-md"
+                    className={`flex flex-col justify-between p-6 bg-white rounded-md border ${
+                      rev.isFeatured
+                        ? 'border-[#C9A45C] shadow-[0_8px_24px_-14px_rgba(20,69,54,0.22)]'
+                        : 'border-[#E4DFD5]'
+                    }`}
                   >
                     <div>
-                      <div className="flex items-center gap-0.5 text-[#B68D40] mb-3">
-                        {Array.from({ length: rev.rating }).map((_, idx) => (
-                          <Star key={idx} className="h-4 w-4 fill-[#B68D40]" />
-                        ))}
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <div className="flex items-center gap-0.5 text-[#B68D40]">
+                          {Array.from({ length: rev.rating }).map((_, idx) => (
+                            <Star key={idx} className="h-4 w-4 fill-[#B68D40]" />
+                          ))}
+                        </div>
+                        {rev.isFeatured && (
+                          <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-sm bg-[#F7F2E4] border border-[#D9BC7A] text-[#7A5B1A]">
+                            Featured
+                          </span>
+                        )}
                       </div>
-                      <h3 className="font-heading text-base font-bold text-[#1C2420]">
-                        {rev.title}
-                      </h3>
+                      {rev.reviewTitle && (
+                        <h3 className="font-heading text-base font-bold text-[#1C2420]">
+                          {rev.reviewTitle}
+                        </h3>
+                      )}
                       <p className="mt-2 text-sm text-[#45504A] leading-relaxed">
-                        &ldquo;{rev.comment}&rdquo;
+                        &ldquo;{rev.reviewMessage}&rdquo;
                       </p>
                     </div>
 
                     <div className="mt-5 pt-4 border-t border-[#F0ECE3] text-xs text-[#525E57]">
                       <p className="font-semibold text-[#1C2420]">
-                        {rev.authorName}
-                        {rev.city ? ` · ${rev.city}` : ''}
+                        {rev.customerName}
+                        {cityLabel ? ` · ${cityLabel}` : ''}
                       </p>
                       {reviewedBook && (
                         <button

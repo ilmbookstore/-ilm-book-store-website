@@ -101,6 +101,22 @@ export interface Review {
   createdAt: string;
 }
 
+export type CustomerReviewStatus = 'pending' | 'approved' | 'rejected';
+
+export interface CustomerReview {
+  id: string;
+  customerName: string;
+  customerEmail?: string;
+  rating: number;
+  reviewTitle: string;
+  reviewMessage: string;
+  bookId?: string | null;
+  status: CustomerReviewStatus;
+  isFeatured: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface OrderItemSnapshot {
   bookId: string;
   title: string;

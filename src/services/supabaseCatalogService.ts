@@ -35,16 +35,18 @@ const TARGET_DEMO_CATEGORIES: Array<{
       fallbackImage: STORE_IMAGES.quranTafsir,
       matchTerms: ['quran tafseer', 'quran & tafsir', 'quran'],
     },
-    {
-      name: 'Urdu Novels',
-      slug: 'urdu-novels',
-      fallbackImage: STORE_IMAGES.urduBooks,
-      matchTerms: ['urdu novels', 'urdu literature', 'urdu'],
-    },
   ];
 
+function isExcludedCategory(cat: { name: string; slug: string }): boolean {
+  const slugLower = cat.slug.trim().toLowerCase();
+  const nameLower = cat.name.trim().toLowerCase();
+  return slugLower === 'urdu-novels' || nameLower === 'urdu novels';
+}
+
 export function resolveStoreCategories(dbCategories: Category[]): StoreCategoryItem[] {
-  if (dbCategories.length === 0) {
+  const visibleDbCategories = dbCategories.filter((cat) => !isExcludedCategory(cat));
+
+  if (visibleDbCategories.length === 0) {
     return TARGET_DEMO_CATEGORIES.map((target) => ({
       id: target.slug,
       dbId: null,
@@ -59,7 +61,7 @@ export function resolveStoreCategories(dbCategories: Category[]): StoreCategoryI
     TARGET_DEMO_CATEGORIES.map((target, index) => [target.slug, { target, index }]),
   );
 
-  const sorted = [...dbCategories].sort((a, b) => {
+  const sorted = [...visibleDbCategories].sort((a, b) => {
     const aEntry = starterOrder.get(a.slug.toLowerCase());
     const bEntry = starterOrder.get(b.slug.toLowerCase());
     if (aEntry && bEntry) return aEntry.index - bEntry.index;

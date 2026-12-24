@@ -61,7 +61,11 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     }
 
     for (const b of books) {
-      if (b.category && !list.some((c) => c.name.toLowerCase() === b.category.toLowerCase())) {
+      if (!b.category) continue;
+      const catLower = b.category.trim().toLowerCase();
+      const slugLower = b.categorySlug?.trim().toLowerCase();
+      if (catLower === 'urdu novels' || slugLower === 'urdu-novels') continue;
+      if (!list.some((c) => c.name.toLowerCase() === catLower)) {
         list.push({ id: b.categoryId || b.category, dbId: b.categoryId || null, name: b.category });
       }
     }

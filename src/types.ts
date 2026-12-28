@@ -63,6 +63,7 @@ export interface StoreConfig {
   announcements: string[];
   codEnabled: boolean;
   freeShippingThreshold: number;
+  shippingFee?: number;
   whatsappNumber: string;
   storeEmail: string;
   showNewArrivals?: boolean;
@@ -126,12 +127,17 @@ export interface OrderItemSnapshot {
 }
 
 export type OrderStatus =
+  | 'Payment Pending'
+  | 'Pending'
   | 'Placed'
   | 'Confirmed'
+  | 'Processing'
   | 'Packed'
   | 'Shipped'
+  | 'Out for Delivery'
   | 'Delivered'
-  | 'Cancelled';
+  | 'Cancelled'
+  | 'Refunded';
 
 export type PaymentMethod = 'UPI / Card' | 'Cash on Delivery';
 
@@ -143,10 +149,15 @@ export interface Order {
   customerEmail: string;
   phone: string;
   address: string;
+  area?: string;
   city: string;
   state: string;
   pincode: string;
+  orderNote?: string;
   paymentMethod: PaymentMethod;
+  paymentStatus?: string;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
   status: OrderStatus;
   items: OrderItemSnapshot[];
   subtotal: number;

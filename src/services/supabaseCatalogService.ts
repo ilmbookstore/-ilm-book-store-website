@@ -311,7 +311,7 @@ export async function fetchActiveBookByIdFromSupabase(
 export async function fetchStoreConfigFromSupabase(): Promise<StoreConfig | null> {
   const { data, error } = await supabase
     .from('store_config')
-    .select('announcements, cod_enabled, free_shipping_threshold, whatsapp_number, store_email, show_new_arrivals')
+    .select('announcements, cod_enabled, free_shipping_threshold, shipping_fee, whatsapp_number, store_email, show_new_arrivals')
     .eq('id', 'main')
     .maybeSingle();
 
@@ -335,6 +335,7 @@ export async function fetchStoreConfigFromSupabase(): Promise<StoreConfig | null
       : ['Delivery Across India — Free Shipping on Orders Above ₹999'],
     codEnabled: Boolean(data.cod_enabled),
     freeShippingThreshold: Number(data.free_shipping_threshold ?? 999),
+    shippingFee: Number(data.shipping_fee ?? 79),
     whatsappNumber: resolvedWhatsapp,
     storeEmail: String(data.store_email || 'care@ilmbookstore.in'),
     showNewArrivals: data.show_new_arrivals !== false,

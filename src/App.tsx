@@ -18,10 +18,8 @@ import {
   submitCustomerReviewToSupabase,
 } from './services/supabaseCatalogService';
 import {
-  addCustomerWishlistItem,
-  checkCurrentAdminUser,
   clearCustomerCart,
-  createSupabaseOrder,
+  checkCurrentAdminUser,
   ensureCustomerRecord,
   fetchCustomerCartItems,
   fetchCustomerOrdersFromSupabase,
@@ -33,9 +31,15 @@ import {
   signUpCustomerWithPassword,
   updateCustomerRecord,
   upsertCustomerCartItem,
+  addCustomerWishlistItem,
 } from './services/supabaseAuthAndCustomerService';
 import {
-  createOrderInCloud,
+  createCheckoutOrderOnServer,
+  loadRazorpayCheckoutScript,
+  recordRazorpayFailureOnServer,
+  verifyRazorpayPaymentOnServer,
+} from './services/razorpayCheckoutService';
+import {
   createReviewInCloud,
   createSourcingRequestInCloud,
   ensureUserProfile,
@@ -565,108 +569,206 @@ export default function App() {
     customerEmail: string;
     phone: string;
     address: string;
+    area: string;
     city: string;
     state: string;
     pincode: string;
+    orderNote?: string;
     paymentMethod: PaymentMethod;
   }): Promise<Order> => {
-    const items = cart
-      .map((c) => {
-        const b = books.find((book) => book.id === c.bookId);
-        return b
-          ? {
-            bookId: b.id,
-            title: b.title,
-            author: b.author,
-            price: b.price,
-            quantity: c.quantity,
-          }
-          : null;
-      })
-      .filter((i): i is NonNullable<typeof i> => Boolean(i));
+    const cartPayload = cart.map((c) => ({
+      bookId: c.bookId,
+      quantity: c.quantity,
+    }));
 
-    const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-    const shippingFee =
-      subtotal >= storeConfig.freeShippingThreshold ? 0 : 79;
-    const total = subtotal + shippingFee;
-    const orderNumber = `ILM-${Math.floor(100000 + Math.random() * 900000)}`;
+    const serverOrder = await createCheckoutOrderOnServer({
+      customerName: payload.customerName,
+      customerEmail: payload.customerEmail,
+      phone: payload.phone,
+      address: payload.address,
+      area: payload.area,
+      city: payload.city,
+      state: payload.state,
+      pincode: payload.pincode,
+      orderNote: payload.orderNote,
+      paymentMethod:
+        payload.paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery' : 'Razorpay',
+      items: cartPayload,
+    });
 
-    let createdOrder: Order;
-    if (supabaseCustomer) {
-      await createSupabaseOrder({
-        customerId: supabaseCustomer.id,
-        orderNumber,
-        paymentMethod: payload.paymentMethod,
-        totalAmount: total,
-        shippingAddress: {
-          ...payload,
-          paymentMethod: payload.paymentMethod,
-        },
-        items: items.map((i) => ({
-          bookId: i.bookId,
-          quantity: i.quantity,
-          unitPrice: i.price,
-        })),
-      });
-      await clearCustomerCart(supabaseCustomer.id);
+    const mappedItems = serverOrder.items.map((item) => ({
+      bookId: item.bookId,
+      title: item.title,
+      author: item.author,
+      price: item.unitPrice,
+      quantity: item.quantity,
+    }));
+
+    const fullAddress = `${payload.address}, ${payload.area}`;
+
+    if (serverOrder.mode === 'cod') {
+      if (supabaseCustomer) {
+        await clearCustomerCart(supabaseCustomer.id);
+      }
+      setCart([]);
+      void loadSupabaseCatalog();
 
       const now = new Date().toISOString();
-      createdOrder = {
-        id: orderNumber,
-        orderNumber,
-        userId: supabaseCustomer.authUserId,
-        ...payload,
-        status: 'Placed',
-        items,
-        subtotal,
-        shippingFee,
-        total,
-        createdAt: now,
-        updatedAt: now,
-      };
-    } else if (firebaseUser && firebaseUser.emailVerified) {
-      createdOrder = await createOrderInCloud({
-        orderNumber,
-        userId: firebaseUser.uid,
+      const codOrder: Order = {
+        id: serverOrder.orderId,
+        orderNumber: serverOrder.orderNumber,
+        userId: supabaseCustomer?.authUserId || 'guest',
         customerName: payload.customerName,
         customerEmail: payload.customerEmail,
         phone: payload.phone,
-        address: payload.address,
+        address: fullAddress,
+        area: payload.area,
         city: payload.city,
         state: payload.state,
         pincode: payload.pincode,
-        paymentMethod: payload.paymentMethod,
-        status: 'Placed',
-        items,
-        subtotal,
-        shippingFee,
-        total,
-      });
-    } else {
-      const now = new Date().toISOString();
-      createdOrder = {
-        id: `guest_${Date.now()}`,
-        orderNumber,
-        userId: 'guest',
-        ...payload,
-        status: 'Placed',
-        items,
-        subtotal,
-        shippingFee,
-        total,
+        orderNote: payload.orderNote,
+        paymentMethod: 'Cash on Delivery',
+        paymentStatus: serverOrder.paymentStatus || 'Pending COD',
+        status: 'Confirmed',
+        items: mappedItems,
+        subtotal: serverOrder.subtotal,
+        shippingFee: serverOrder.shippingFee,
+        total: serverOrder.total,
         createdAt: now,
         updatedAt: now,
       };
-      const updatedGuest = [createdOrder, ...orders];
-      window.localStorage.setItem(
-        STORAGE_KEYS.guestOrders,
-        JSON.stringify(updatedGuest),
-      );
+      setOrders((prev) => [codOrder, ...prev]);
+      return codOrder;
     }
 
-    setOrders((prev) => [createdOrder, ...prev]);
+    if (!serverOrder.keyId || !serverOrder.razorpayOrderId || !serverOrder.failureToken || !serverOrder.amountPaise) {
+      throw new Error('Server did not return valid Razorpay order details.');
+    }
+
+    await loadRazorpayCheckoutScript();
+    if (!window.Razorpay) {
+      throw new Error('Razorpay Checkout could not be initialized.');
+    }
+
+    const verifiedResult = await new Promise<Awaited<ReturnType<typeof verifyRazorpayPaymentOnServer>>>(
+      (resolve, reject) => {
+        let settled = false;
+        const rzp = new window.Razorpay!({
+          key: serverOrder.keyId,
+          amount: serverOrder.amountPaise,
+          currency: serverOrder.currency || 'INR',
+          name: 'Ilm Book Store',
+          description: `Order #${serverOrder.orderNumber}`,
+          order_id: serverOrder.razorpayOrderId,
+          prefill: {
+            name: payload.customerName,
+            email: payload.customerEmail,
+            contact: payload.phone.replace(/\s+/g, ''),
+          },
+          notes: {
+            order_number: serverOrder.orderNumber,
+          },
+          theme: {
+            color: '#144536',
+          },
+          modal: {
+            ondismiss: () => {
+              if (!settled) {
+                settled = true;
+                void recordRazorpayFailureOnServer({
+                  razorpay_order_id: serverOrder.razorpayOrderId!,
+                  failure_token: serverOrder.failureToken!,
+                  reason: 'Checkout popup closed before completing payment',
+                }).finally(() => {
+                  void loadSupabaseCatalog();
+                });
+                reject(
+                  new Error(
+                    'Payment popup was closed before completion. No payment was charged or confirmed.',
+                  ),
+                );
+              }
+            },
+          },
+          handler: async (response: {
+            razorpay_order_id?: string;
+            razorpay_payment_id?: string;
+            razorpay_signature?: string;
+          }) => {
+            if (settled) return;
+            settled = true;
+            try {
+              const verifyRes = await verifyRazorpayPaymentOnServer({
+                razorpay_order_id: String(response.razorpay_order_id || serverOrder.razorpayOrderId),
+                razorpay_payment_id: String(response.razorpay_payment_id || ''),
+                razorpay_signature: String(response.razorpay_signature || ''),
+              });
+              resolve(verifyRes);
+            } catch (verifyErr) {
+              reject(verifyErr);
+            }
+          },
+        });
+
+        rzp.on('payment.failed', (failureRes) => {
+          const errObj = (failureRes?.error || {}) as Record<string, unknown>;
+          const metaObj = (errObj?.metadata || {}) as Record<string, unknown>;
+          const reason = String(
+            errObj.description || errObj.reason || 'Payment failed in Razorpay.',
+          );
+          void recordRazorpayFailureOnServer({
+            razorpay_order_id: String(metaObj.order_id || serverOrder.razorpayOrderId),
+            failure_token: serverOrder.failureToken!,
+            razorpay_payment_id: metaObj.payment_id ? String(metaObj.payment_id) : undefined,
+            reason,
+          }).finally(() => {
+            void loadSupabaseCatalog();
+          });
+          if (!settled) {
+            settled = true;
+            reject(new Error(`Payment failed: ${reason}`));
+          }
+        });
+
+        rzp.open();
+      },
+    );
+
+    if (supabaseCustomer) {
+      await clearCustomerCart(supabaseCustomer.id);
+    }
     setCart([]);
-    return createdOrder;
+    void loadSupabaseCatalog();
+
+    const now = new Date().toISOString();
+    const paidOrder: Order = {
+      id: verifiedResult.order_id || serverOrder.orderId,
+      orderNumber: verifiedResult.order_number || serverOrder.orderNumber,
+      userId: supabaseCustomer?.authUserId || 'guest',
+      customerName: payload.customerName,
+      customerEmail: payload.customerEmail,
+      phone: payload.phone,
+      address: fullAddress,
+      area: payload.area,
+      city: payload.city,
+      state: payload.state,
+      pincode: payload.pincode,
+      orderNote: payload.orderNote,
+      paymentMethod: 'UPI / Card',
+      paymentStatus: verifiedResult.payment_status || 'Paid',
+      razorpayOrderId: verifiedResult.razorpay_order_id || serverOrder.razorpayOrderId,
+      razorpayPaymentId: verifiedResult.razorpay_payment_id,
+      status: 'Confirmed',
+      items: mappedItems,
+      subtotal: Number(verifiedResult.subtotal_amount ?? serverOrder.subtotal),
+      shippingFee: Number(verifiedResult.shipping_fee ?? serverOrder.shippingFee),
+      total: Number(verifiedResult.total_amount ?? serverOrder.total),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setOrders((prev) => [paidOrder, ...prev]);
+    return paidOrder;
   };
 
   const handleSubmitReview = async (payload: {
@@ -907,6 +1009,8 @@ export default function App() {
               userProfile={userProfile}
               isSignedIn={isCustomerSignedIn}
               onSignIn={handleSignIn}
+              onUpdateCartQty={handleUpdateCartQty}
+              onRemoveCartItem={handleRemoveCartItem}
               onPlaceOrder={handlePlaceOrder}
               onNavigate={(p) => handleNavigate(p)}
             />

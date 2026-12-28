@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Star,
   Truck,
+  X,
 } from 'lucide-react';
 import { STORE_FAQS, STORE_IMAGES } from '../data/catalog';
 import { resolveStoreCategories } from '../services/supabaseCatalogService';
@@ -53,6 +54,8 @@ interface HomePageProps {
   reviews: Review[];
   customerReviews?: CustomerReview[];
   openReviewFormSignal?: number;
+  showAnnouncement?: boolean;
+  onDismissAnnouncement?: () => void;
   storeConfig: StoreConfig;
   wishlistIds: string[];
   loading?: boolean;
@@ -83,6 +86,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   reviews,
   customerReviews = [],
   openReviewFormSignal = 0,
+  showAnnouncement = true,
+  onDismissAnnouncement,
   storeConfig: _storeConfig,
   wishlistIds,
   loading = false,
@@ -330,20 +335,40 @@ export const HomePage: React.FC<HomePageProps> = ({
     <main className="overflow-x-clip">
       {/* 1. HERO SECTION */}
       <section className="border-b border-[#E4DFD5] bg-[#FAF9F6] overflow-x-clip">
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 py-8 sm:py-10 lg:py-14">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-center">
-            <div className="lg:col-span-6 min-w-0 flex flex-col justify-center">
-              <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#144536] mb-3">
-                Ilm Book Store · Islamic Books for a Better Life
-              </p>
-              <h1 className="font-heading text-3xl sm:text-4xl lg:text-[48px] xl:text-[52px] font-bold text-[#1C2420] leading-[1.15] text-balance">
-                Find Your Next Meaningful Read.
-              </h1>
-              <p className="mt-4 sm:mt-5 text-base sm:text-[17px] text-[#45504A] leading-relaxed max-w-[540px]">
-                Explore authentic Islamic books on the Qur&apos;an, Hadith, Seerah, spirituality and more.
-              </p>
+        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 pt-4 pb-5 sm:py-8 lg:py-14">
+          <div className="flex flex-col gap-3.5 sm:gap-5 lg:grid lg:grid-cols-12 lg:gap-10 lg:items-center">
+            <div className="contents lg:col-span-6 lg:flex lg:flex-col lg:justify-center">
+              <div className="order-1 lg:order-none min-w-0">
+                <p className="text-[11px] sm:text-xs font-semibold tracking-[0.14em] uppercase text-[#144536] mb-1.5 sm:mb-3">
+                  Ilm Book Store · Islamic Books for a Better Life
+                </p>
+                <h1 className="font-heading text-[28px] sm:text-4xl lg:text-[48px] xl:text-[52px] font-bold text-[#1C2420] leading-[1.15] text-balance">
+                  Find Your Next Meaningful Read.
+                </h1>
+                <p className="mt-2.5 sm:mt-4 lg:mt-5 text-sm sm:text-[17px] text-[#45504A] leading-relaxed max-w-[540px]">
+                  Explore authentic Islamic books on the Qur&apos;an, Hadith, Seerah, spirituality and more.
+                </p>
+              </div>
 
-              <div className="mt-6 sm:mt-7 flex flex-wrap items-center gap-3.5">
+              {showAnnouncement && (
+                <div className="order-3 lg:hidden relative bg-[#144536] text-[#F7F4EC] rounded-sm min-h-8 py-2 pl-3 pr-8 flex items-center justify-center text-[11px] sm:text-xs font-body">
+                  <p className="text-center font-medium tracking-wide leading-snug">
+                    Authentic Islamic Books · Free Shipping on Orders Above ₹750
+                  </p>
+                  {onDismissAnnouncement && (
+                    <button
+                      type="button"
+                      onClick={onDismissAnnouncement}
+                      aria-label="Dismiss announcement bar"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-[#CFE0D9] hover:text-white transition-colors cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="order-4 lg:order-none lg:mt-7 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3.5">
                 <button
                   type="button"
                   onClick={() =>
@@ -351,22 +376,22 @@ export const HomePage: React.FC<HomePageProps> = ({
                       filters: { language: 'All', category: 'All', categoryId: 'All' },
                     })
                   }
-                  className="h-12 px-6 bg-[#144536] text-white text-sm font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                  className="h-11 sm:h-12 px-2.5 sm:px-6 bg-[#144536] text-white text-xs sm:text-sm font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer"
                 >
                   <span>Explore All Books</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
                 </button>
                 <a
                   href="#explore-book-categories"
-                  className="h-12 px-6 bg-white border border-[#CFC8BA] text-[#1C2420] text-sm font-semibold rounded-sm hover:border-[#144536] hover:text-[#144536] transition-colors inline-flex items-center whitespace-nowrap"
+                  className="h-11 sm:h-12 px-2.5 sm:px-6 bg-white border border-[#CFC8BA] text-[#1C2420] text-xs sm:text-sm font-semibold rounded-sm hover:border-[#144536] hover:text-[#144536] transition-colors inline-flex items-center justify-center whitespace-nowrap"
                 >
                   Browse Collections
                 </a>
               </div>
             </div>
 
-            <div className="lg:col-span-6 min-w-0 w-full">
-              <div className="relative w-full aspect-[16/10] lg:aspect-[5/4] max-h-[440px] overflow-hidden rounded-md border border-[#E4DFD5] bg-[#EAE5DA]">
+            <div className="order-2 lg:order-none lg:col-span-6 min-w-0 w-full">
+              <div className="relative w-full aspect-[16/10] lg:aspect-[5/4] max-h-[260px] sm:max-h-[360px] lg:max-h-[440px] overflow-hidden rounded-md border border-[#E4DFD5] bg-[#EAE5DA]">
                 <img
                   src={STORE_IMAGES.heroLibrary}
                   alt="Curated Islamic hardcover books and Quran editions on a sunlit wooden reading table"
@@ -380,7 +405,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {error && (
-        <section className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 pt-6">
+        <section className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6">
           <div className="p-4 bg-[#FDF2F2] border border-[#E8B8B8] rounded-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-sm text-[#8C2D2D]">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -401,9 +426,9 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* 2. BEST SELLERS */}
       {!loading && bestSellerBooks.length > 0 && (
-        <section className="bg-white border-b border-[#E4DFD5] py-14 lg:py-16">
+        <section className="bg-white border-b border-[#E4DFD5] py-8 sm:py-12 lg:py-16">
           <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div className="flex items-baseline justify-between gap-3 mb-5 sm:mb-8">
               <div>
                 <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
                   Best Sellers

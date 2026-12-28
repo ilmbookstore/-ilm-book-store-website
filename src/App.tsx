@@ -147,6 +147,7 @@ export default function App() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [customerReviews, setCustomerReviews] = useState<CustomerReview[]>([]);
   const [reviewFormSignal, setReviewFormSignal] = useState(0);
+  const [showAnnouncement, setShowAnnouncement] = useState(true);
   const [storeConfig, setStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -791,6 +792,8 @@ export default function App() {
           isAdmin={isAdmin}
           activePage={activePage}
           isNewArrivalsActive={activePage === 'catalog' && filters.newArrivalsOnly}
+          showAnnouncement={showAnnouncement}
+          onDismissAnnouncement={() => setShowAnnouncement(false)}
           onNavigate={handleNavigate}
           onOpenCart={() => setCartOpen(true)}
         />
@@ -803,6 +806,8 @@ export default function App() {
               reviews={reviews}
               customerReviews={customerReviews}
               openReviewFormSignal={reviewFormSignal}
+              showAnnouncement={showAnnouncement}
+              onDismissAnnouncement={() => setShowAnnouncement(false)}
               storeConfig={storeConfig}
               wishlistIds={wishlistIds}
               loading={catalogLoading}

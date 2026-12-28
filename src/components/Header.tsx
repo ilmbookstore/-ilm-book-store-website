@@ -23,6 +23,8 @@ interface HeaderProps {
   isAdmin: boolean;
   activePage: AppPage;
   isNewArrivalsActive?: boolean;
+  showAnnouncement?: boolean;
+  onDismissAnnouncement?: () => void;
   onNavigate: (page: AppPage, opts?: { bookId?: string; filters?: Partial<CatalogFilters> }) => void;
   onOpenCart: () => void;
 }
@@ -38,10 +40,20 @@ export const Header: React.FC<HeaderProps> = ({
   isAdmin,
   activePage,
   isNewArrivalsActive = false,
+  showAnnouncement: controlledShowAnnouncement,
+  onDismissAnnouncement,
   onNavigate,
   onOpenCart,
 }) => {
-  const [showAnnouncement, setShowAnnouncement] = useState(true);
+  const [localShowAnnouncement, setLocalShowAnnouncement] = useState(true);
+  const showAnnouncement = controlledShowAnnouncement ?? localShowAnnouncement;
+  const handleDismissAnnouncement = () => {
+    if (onDismissAnnouncement) {
+      onDismissAnnouncement();
+    } else {
+      setLocalShowAnnouncement(false);
+    }
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -123,15 +135,19 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-[#E4DFD5]">
-      {/* Slim Dismissible Announcement Bar */}
+      {/* Slim Dismissible Announcement Bar (always top on non-home; desktop top on home since mobile renders below hero image) */}
       {showAnnouncement && (
-        <div className="relative bg-[#144536] text-[#F7F4EC] min-h-8 py-1.5 px-9 flex items-center justify-center text-[11px] sm:text-xs font-body">
+        <div
+          className={`relative bg-[#144536] text-[#F7F4EC] min-h-8 py-1.5 px-9 items-center justify-center text-[11px] sm:text-xs font-body ${
+            activePage === 'home' ? 'hidden lg:flex' : 'flex'
+          }`}
+        >
           <p className="text-center font-medium tracking-wide leading-snug">
             Authentic Islamic Books · Free Shipping on Orders Above ₹750
           </p>
           <button
             type="button"
-            onClick={() => setShowAnnouncement(false)}
+            onClick={handleDismissAnnouncement}
             aria-label="Dismiss announcement bar"
             className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 p-1 text-[#CFE0D9] hover:text-white transition-colors cursor-pointer"
           >
@@ -141,15 +157,15 @@ export const Header: React.FC<HeaderProps> = ({
       )}
 
       {/* Main Navigation Bar */}
-      <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 lg:gap-6">
+      <div className="mx-auto max-w-[1320px] px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4 lg:gap-6">
         {/* Left: Mobile Menu Button + Brand Logo */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-1 min-[360px]:gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label="Toggle navigation menu"
             aria-expanded={mobileMenuOpen}
-            className="lg:hidden p-2 -ml-2 text-[#1C2420] hover:text-[#144536]"
+            className="lg:hidden p-1 min-[360px]:p-1.5 -ml-1 text-[#1C2420] hover:text-[#144536] shrink-0"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -157,7 +173,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={handleLogoClick}
-            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#144536] rounded-sm"
+            className="flex items-center gap-1.5 sm:gap-2.5 text-left min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#144536] rounded-sm"
           >
             {/* Geometric Mihrab + Open Book Mark */}
             <svg
@@ -166,7 +182,7 @@ export const Header: React.FC<HeaderProps> = ({
               viewBox="0 0 32 32"
               fill="none"
               aria-hidden="true"
-              className="shrink-0"
+              className="w-6 h-6 min-[360px]:w-7 min-[360px]:h-7 sm:w-8 sm:h-8 shrink-0"
             >
               <rect width="32" height="32" rx="4" fill="#144536" />
               <path
@@ -182,7 +198,7 @@ export const Header: React.FC<HeaderProps> = ({
               />
               <line x1="16" y1="15.6" x2="16" y2="22.5" stroke="#FAF9F6" strokeWidth="1.2" />
             </svg>
-            <span className="font-heading text-xl font-bold tracking-tight text-[#1C2420] whitespace-nowrap">
+            <span className="font-heading text-sm min-[360px]:text-base min-[400px]:text-lg sm:text-xl font-bold tracking-tight text-[#1C2420] whitespace-nowrap truncate">
               Ilm Book Store
             </span>
           </button>
@@ -293,14 +309,14 @@ export const Header: React.FC<HeaderProps> = ({
         </nav>
 
         {/* Right: Search, Account, Wishlist, Cart */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-0.5 min-[360px]:gap-1 sm:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => setSearchOpen((prev) => !prev)}
             aria-label="Search books, authors, publishers"
-            className="flex h-10 items-center gap-2 px-2.5 sm:px-3 rounded-sm border border-[#DCD6C9] bg-white text-xs text-[#525E57] hover:border-[#144536] hover:text-[#144536] transition-colors cursor-pointer"
+            className="flex h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 sm:h-10 sm:w-auto items-center justify-center gap-2 sm:px-3 rounded-sm border border-[#DCD6C9] bg-white text-xs text-[#525E57] hover:border-[#144536] hover:text-[#144536] transition-colors cursor-pointer"
           >
-            <Search className="h-4 w-4" />
+            <Search className="h-4 w-4 shrink-0" />
             <span className="hidden xl:inline whitespace-nowrap">Search books...</span>
           </button>
 
@@ -309,26 +325,26 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => onNavigate(isAdmin ? 'admin' : 'account')}
             aria-label="Account and orders"
             title={userEmail ? `Signed in as ${userEmail}` : 'Sign in / Account'}
-            className={`flex h-10 w-10 items-center justify-center rounded-sm transition-colors cursor-pointer ${activePage === 'account' || activePage === 'admin'
+            className={`flex h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 sm:h-10 sm:w-10 items-center justify-center rounded-sm transition-colors cursor-pointer ${activePage === 'account' || activePage === 'admin'
               ? 'bg-[#EAE5DA] text-[#144536]'
               : 'text-[#1C2420] hover:bg-[#EAE5DA]'
               }`}
           >
-            <User className="h-[18px] w-[18px]" />
+            <User className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" />
           </button>
 
           <button
             type="button"
             onClick={() => onNavigate('wishlist')}
             aria-label={`Wishlist (${wishlistCount} items)`}
-            className={`relative flex h-10 w-10 items-center justify-center rounded-sm transition-colors cursor-pointer ${activePage === 'wishlist'
+            className={`relative flex h-8 w-8 min-[360px]:h-9 min-[360px]:w-9 sm:h-10 sm:w-10 items-center justify-center rounded-sm transition-colors cursor-pointer ${activePage === 'wishlist'
               ? 'bg-[#EAE5DA] text-[#144536]'
               : 'text-[#1C2420] hover:bg-[#EAE5DA]'
               }`}
           >
-            <Heart className="h-[18px] w-[18px]" />
+            <Heart className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" />
             {wishlistCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#144536] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] sm:min-w-[18px] h-4 sm:h-[18px] px-1 rounded-full bg-[#144536] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                 {wishlistCount}
               </span>
             )}
@@ -338,11 +354,11 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenCart}
             aria-label={`Shopping Cart (${cartCount} items)`}
-            className="relative flex h-10 items-center gap-1.5 px-2.5 sm:px-3 rounded-sm bg-[#144536] text-white hover:bg-[#0E3328] transition-colors cursor-pointer"
+            className="relative flex h-8 min-[360px]:h-9 sm:h-10 items-center gap-1 sm:gap-1.5 px-2 sm:px-3 rounded-sm bg-[#144536] text-white hover:bg-[#0E3328] transition-colors cursor-pointer"
           >
-            <ShoppingBag className="h-4 w-4" />
-            <span className="text-xs font-semibold tabular-nums whitespace-nowrap">
-              Cart ({cartCount})
+            <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+            <span className="text-[11px] sm:text-xs font-semibold tabular-nums whitespace-nowrap">
+              <span className="hidden min-[390px]:inline">Cart </span>({cartCount})
             </span>
           </button>
         </div>

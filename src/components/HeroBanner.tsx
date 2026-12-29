@@ -200,6 +200,114 @@ const PhysicalBookVolume: React.FC<{
   return content;
 };
 
+const OrnamentalHeroBorder: React.FC<{ position: 'top' | 'bottom' }> = ({
+  position,
+}) => {
+  const patternId = `heroOrnamentBand-${position}`;
+  const isTop = position === 'top';
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-x-0 ${
+        isTop ? 'top-0' : 'bottom-0'
+      } h-[52px] overflow-hidden opacity-35`}
+    >
+      <svg
+        className="block h-[52px] w-full"
+        style={isTop ? { transform: 'scaleY(-1)' } : undefined}
+      >
+        <defs>
+          <pattern
+            id={patternId}
+            width="76"
+            height="52"
+            patternUnits="userSpaceOnUse"
+          >
+            {/* Outer & Inner Gold Trim Rules (Thicker, Spanning Deeper Into Hero) */}
+            <line x1="0" y1="48" x2="76" y2="48" stroke="#E3C16E" strokeWidth="2" />
+            <line x1="0" y1="43" x2="76" y2="43" stroke="#D4AF5A" strokeWidth="1.2" strokeOpacity="0.85" />
+            <line x1="0" y1="10" x2="76" y2="10" stroke="#D4AF5A" strokeWidth="1.1" strokeOpacity="0.7" />
+            <line x1="0" y1="5" x2="76" y2="5" stroke="#E3C16E" strokeWidth="0.9" strokeOpacity="0.55" />
+
+            {/* Subtle Inner Geometric Scallop Edge Extending Into Hero */}
+            <path
+              d="M0 5 Q9.5 1.5 19 5 T38 5 T57 5 T76 5"
+              fill="none"
+              stroke="#DFBD6F"
+              strokeWidth="1.1"
+              strokeOpacity="0.75"
+            />
+
+            {/* Thick Interlocking Braided Geometric Lattice Ribbon */}
+            <path
+              d="M0 26.5 L19 13 L38 26.5 L57 13 L76 26.5"
+              fill="none"
+              stroke="#E6C574"
+              strokeWidth="1.8"
+            />
+            <path
+              d="M0 26.5 L19 40 L38 26.5 L57 40 L76 26.5"
+              fill="none"
+              stroke="#E6C574"
+              strokeWidth="1.8"
+            />
+
+            {/* Secondary Parallel Accent Braid */}
+            <path
+              d="M0 26.5 L19 17.5 L38 26.5 L57 17.5 L76 26.5"
+              fill="none"
+              stroke="#D4AF5A"
+              strokeWidth="0.9"
+              strokeOpacity="0.75"
+            />
+            <path
+              d="M0 26.5 L19 35.5 L38 26.5 L57 35.5 L76 26.5"
+              fill="none"
+              stroke="#D4AF5A"
+              strokeWidth="0.9"
+              strokeOpacity="0.75"
+            />
+
+            {/* Rich Octagonal Cartouches & Gold Inlay Medallions */}
+            <polygon
+              points="19,19 26.5,26.5 19,34 11.5,26.5"
+              fill="#DFBD6F"
+              fillOpacity="0.28"
+              stroke="#E6C574"
+              strokeWidth="1.25"
+            />
+            <circle cx="19" cy="26.5" r="2.2" fill="#F0D285" />
+
+            <polygon
+              points="57,19 64.5,26.5 57,34 49.5,26.5"
+              fill="#DFBD6F"
+              fillOpacity="0.28"
+              stroke="#E6C574"
+              strokeWidth="1.25"
+            />
+            <circle cx="57" cy="26.5" r="2.2" fill="#F0D285" />
+
+            {/* Connector Diamonds & Rosette Dots */}
+            <polygon
+              points="38,22 42.5,26.5 38,31 33.5,26.5"
+              fill="#D4AF5A"
+              fillOpacity="0.45"
+              stroke="#E6C574"
+              strokeWidth="1"
+            />
+            <circle cx="0" cy="26.5" r="2" fill="#E6C574" />
+            <circle cx="76" cy="26.5" r="2" fill="#E6C574" />
+            <circle cx="38" cy="14.5" r="1.3" fill="#E6C574" fillOpacity="0.85" />
+            <circle cx="38" cy="38.5" r="1.3" fill="#E6C574" fillOpacity="0.85" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="52" fill={`url(#${patternId})`} />
+      </svg>
+    </div>
+  );
+};
+
 const WoodenShelfLedge: React.FC = () => (
   <div aria-hidden="true" className="relative w-full select-none">
     <div
@@ -292,97 +400,19 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
         style={
           {
             background:
-              'radial-gradient(circle at 72% 46%, rgba(28, 92, 68, 0.55) 0%, rgba(10, 44, 32, 0.95) 50%, #051B13 100%)',
+              'linear-gradient(180deg, #061D15 0%, #092B1F 50%, #051A12 100%)',
             backgroundColor: '#072219',
             '--hero-mobile-offset': showAnnouncement ? '90px' : '57px',
             '--hero-desktop-offset': showAnnouncement ? '97px' : '65px',
           } as React.CSSProperties
         }
       >
-        {/* Warm Atmospheric Lighting */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(ellipse 46% 62% at 72% 50%, rgba(226, 187, 99, 0.18) 0%, rgba(212, 175, 90, 0.05) 45%, transparent 75%), radial-gradient(ellipse 36% 48% at 15% 32%, rgba(212, 175, 90, 0.07) 0%, transparent 70%)',
-          }}
-        />
+        {/* Matching Thick Ornamental Islamic Geometric Borders Along Top & Bottom Edges */}
+        <OrnamentalHeroBorder position="top" />
+        <OrnamentalHeroBorder position="bottom" />
 
-        {/* Subtle Islamic Architectural Arch & Mosque Dome Backdrop */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1440 650"
-          preserveAspectRatio="xMidYMid slice"
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-80"
-        >
-          <defs>
-            <linearGradient id="heroArchGold" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#E6C574" stopOpacity="0.3" />
-              <stop offset="65%" stopColor="#C9A452" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#C9A452" stopOpacity="0.02" />
-            </linearGradient>
-            <linearGradient id="heroDomeFill" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#E3C16E" stopOpacity="0.1" />
-              <stop offset="100%" stopColor="#09291E" stopOpacity="0.03" />
-            </linearGradient>
-          </defs>
-
-          <path
-            d="M685 650 V260 C685 144, 845 64, 1020 26 C1195 64, 1355 144, 1355 260 V650"
-            fill="none"
-            stroke="url(#heroArchGold)"
-            strokeWidth="1.5"
-          />
-          <path
-            d="M705 650 V270 C705 160, 855 84, 1020 48 C1185 84, 1335 160, 1335 270 V650"
-            fill="none"
-            stroke="url(#heroArchGold)"
-            strokeWidth="0.9"
-            strokeDasharray="4 6"
-          />
-
-          <g opacity="0.62">
-            <path
-              d="M795 520 V245 L805 210 L815 245 V520 Z"
-              fill="url(#heroDomeFill)"
-              stroke="#D4AF5A"
-              strokeOpacity="0.11"
-              strokeWidth="1"
-            />
-            <path
-              d="M1225 520 V245 L1235 210 L1245 245 V520 Z"
-              fill="url(#heroDomeFill)"
-              stroke="#D4AF5A"
-              strokeOpacity="0.11"
-              strokeWidth="1"
-            />
-            <path
-              d="M902 435 V338 C902 264, 958 218, 1020 194 C1082 218, 1138 264, 1138 338 V435 Z"
-              fill="url(#heroDomeFill)"
-              stroke="#D4AF5A"
-              strokeOpacity="0.14"
-              strokeWidth="1.1"
-            />
-            <line
-              x1="1020"
-              y1="170"
-              x2="1020"
-              y2="194"
-              stroke="#E3C16E"
-              strokeOpacity="0.22"
-              strokeWidth="1.2"
-            />
-            <path
-              d="M1014.5 166 A6.5 6.5 0 1 0 1025.5 166 A4.8 4.8 0 1 1 1014.5 166 Z"
-              fill="#E3C16E"
-              fillOpacity="0.22"
-            />
-          </g>
-        </svg>
-
-        {/* Main Hero Stage */}
-        <div className="relative z-10 w-full mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10 xl:px-12 py-5 sm:py-6 lg:py-6">
+        {/* Main Hero Stage (Plain Deep Emerald Center With Clean Clearance From Top & Bottom Borders) */}
+        <div className="relative z-10 w-full mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10 xl:px-12 pt-14 sm:pt-16 pb-14 sm:pb-16">
           <div className="w-full flex flex-col gap-5 sm:gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-8 xl:gap-12">
             {/* LEFT SECTION (~42% Desktop Width) */}
             <div className="w-full lg:w-[42%] flex flex-col">

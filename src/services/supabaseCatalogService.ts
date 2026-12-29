@@ -1,6 +1,6 @@
 import { STORE_IMAGES } from '../data/catalog';
 import { supabase } from '../lib/supabase';
-import type { Book, Category, CustomerReview, StoreConfig } from '../types';
+import type { Book, Category, CustomerReview, HeroTrendingSlot, StoreConfig } from '../types';
 
 export interface StoreCategoryItem {
   id: string;
@@ -399,4 +399,52 @@ export async function submitCustomerReviewToSupabase(payload: {
   if (error) {
     throw new Error(`Unable to submit review: ${error.message}`);
   }
+}
+
+export async function fetchHeroTrendingBooksFromSupabase(): Promise<HeroTrendingSlot[]> {
+  const { data, error } = await supabase
+    .from('hero_trending_books')
+    .select(
+      'position, book_id, updated_at, books(id, title, slug, author, publisher, language, category_id, price, sale_price, stock, isbn, description, is_active, image_url, created_at, categories(id, name, slug, is_active))',
+    )
+    .order('position', { ascending: true });
+
+  if (error) {
+    // Gracefully fall back to default hero books if migration 007 hasn't run yet
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      return [];
+    }
+    throw new Error(`Failed to load hero trending books: ${error.message}`);
+  }
+
+  const slotMap = new Map<number, HeroTrendingSlot>();
+  for (const row of data ?? []) {
+    const pos = Number(row.position);
+    if (pos < 1 || pos > 4) continue;
+    const rawRel = row.books as unknown;
+    const rawBook = Array.isArray(rawRel) ? rawRel[0] : rawRel;
+    let mappedBook: Book | null = null;
+    if (rawBook && typeof rawBook === 'object') {
+      const bookRow = rawBook as SupabaseBookRow;
+      const joined = extractJoinedCategory(bookRow.categories);
+      if (bookRow.is_active !== false && (!joined || joined.is_active !== false)) {
+        mappedBook = mapBookRow(bookRow);
+      }
+    }
+    slotMap.set(pos, {
+      position: pos as 1 | 2 | 3 | 4,
+      bookId: mappedBook ? mappedBook.id : null,
+      book: mappedBook,
+      updatedAt: row.updated_at ? String(row.updated_at) : undefined,
+    });
+  }
+
+  return ([1, 2, 3, 4] as const).map(
+    (pos) =>
+      slotMap.get(pos) ?? {
+        position: pos,
+        bookId: null,
+        book: null,
+      },
+  );
 }

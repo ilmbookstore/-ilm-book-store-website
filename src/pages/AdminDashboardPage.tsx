@@ -25,6 +25,7 @@ import {
   Sparkles,
   Star,
   Trash2,
+  TrendingUp,
   Upload,
   Users,
   X,
@@ -40,14 +41,17 @@ import {
   fetchAdminWishlists,
   fetchAllBooksForAdmin,
   fetchAllCategoriesForAdmin,
+  fetchHeroTrendingBooksForAdmin,
   patchBookFlagsForAdmin,
   saveBookForAdmin,
   saveCategoryForAdmin,
+  saveHeroTrendingBooksForAdmin,
   saveStoreConfigInSupabase,
   updateAdminOrderStatus,
   updateAdminReview,
   uploadStoreImage,
 } from '../services/supabaseAdminService';
+import { HeroTrendingAdminSection } from '../components/HeroTrendingAdminSection';
 import type {
   AdminCartRecord,
   AdminCustomerSummary,
@@ -58,6 +62,7 @@ import type {
   Category,
   CustomerReview,
   CustomerReviewStatus,
+  HeroTrendingSlot,
   StoreConfig,
 } from '../types';
 
@@ -66,6 +71,7 @@ type AdminSection =
   | 'books'
   | 'categories'
   | 'new-arrivals'
+  | 'hero-trending'
   | 'orders'
   | 'reviews'
   | 'customers'
@@ -152,6 +158,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [wishlists, setWishlists] = useState<AdminWishlistRecord[]>([]);
   const [carts, setCarts] = useState<AdminCartRecord[]>([]);
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
+  const [savedHeroSlots, setSavedHeroSlots] = useState<HeroTrendingSlot[]>(
+    ([1, 2, 3, 4] as const).map((pos) => ({ position: pos, bookId: null, book: null })),
+  );
+  const [heroSlotsDraft, setHeroSlotsDraft] = useState<HeroTrendingSlot[]>(
+    ([1, 2, 3, 4] as const).map((pos) => ({ position: pos, bookId: null, book: null })),
+  );
+  const [heroTableMissing, setHeroTableMissing] = useState(false);
+  const [pendingNavSection, setPendingNavSection] = useState<AdminSection | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -204,7 +218,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const loadAllAdminData = useCallback(async () => {
     setLoading(true);
     try {
-      const [bookRows, categoryRows, orderRows, customerRows, wishlistRows, cartRows, reviewRows] =
+      const [bookRows, categoryRows, orderRows, customerRows, wishlistRows, cartRows, reviewRows, heroResult] =
         await Promise.all([
           fetchAllBooksForAdmin(),
           fetchAllCategoriesForAdmin(),
@@ -213,6 +227,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           fetchAdminWishlists(),
           fetchAdminCarts(),
           fetchAdminReviews(),
+          fetchHeroTrendingBooksForAdmin(),
         ]);
 
       setBooks(bookRows);
@@ -222,6 +237,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       setWishlists(wishlistRows);
       setCarts(cartRows);
       setReviews(reviewRows);
+      setSavedHeroSlots(heroResult.slots);
+      setHeroSlotsDraft(heroResult.slots);
+      setHeroTableMissing(heroResult.tableMissing);
     } catch (err) {
       notify(
         'error',
@@ -813,6 +831,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       badge: newArrivalBooks.length,
     },
     {
+      id: 'hero-trending',
+      label: 'Hero Trending Books',
+      icon: <TrendingUp size={17} />,
+      badge: 4,
+    },
+    {
       id: 'orders',
       label: 'Orders',
       icon: <ShoppingBag size={17} />,
@@ -845,7 +869,44 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     { id: 'settings', label: 'Admin Settings', icon: <Settings size={17} /> },
   ];
 
+  const hasUnsavedHeroChanges = useMemo(
+    () =>
+      heroSlotsDraft.some(
+        (slot, idx) =>
+          slot.position !== savedHeroSlots[idx]?.position ||
+          (slot.bookId || null) !== (savedHeroSlots[idx]?.bookId || null),
+      ),
+    [heroSlotsDraft, savedHeroSlots],
+  );
+
+  const handleSaveHeroTrendingBooks = async () => {
+    setBusyAction('save-hero-trending');
+    try {
+      await saveHeroTrendingBooksForAdmin(
+        heroSlotsDraft.map((s) => ({ position: s.position, bookId: s.bookId })),
+      );
+      const refreshed = await fetchHeroTrendingBooksForAdmin();
+      setSavedHeroSlots(refreshed.slots);
+      setHeroSlotsDraft(refreshed.slots);
+      setHeroTableMissing(refreshed.tableMissing);
+      await onStorefrontRefresh();
+      notify('success', 'Hero Trending Books saved and published to the homepage.');
+    } catch (err) {
+      notify(
+        'error',
+        err instanceof Error ? err.message : 'Unable to save Hero Trending Books.',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const selectSection = (section: AdminSection) => {
+    if (activeSection === 'hero-trending' && section !== 'hero-trending' && hasUnsavedHeroChanges) {
+      setPendingNavSection(section);
+      setMobileSidebarOpen(false);
+      return;
+    }
     setActiveSection(section);
     setMobileSidebarOpen(false);
   };
@@ -1191,6 +1252,61 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
             </section>
+          )}
+
+          {/* ---------------------------------------------------------------
+              4b. HERO TRENDING BOOKS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'hero-trending' && (
+            <HeroTrendingAdminSection
+              books={books}
+              slots={heroSlotsDraft}
+              tableMissing={heroTableMissing}
+              hasUnsavedChanges={hasUnsavedHeroChanges}
+              saving={busyAction === 'save-hero-trending'}
+              onChangeSlots={setHeroSlotsDraft}
+              onSave={handleSaveHeroTrendingBooks}
+              onDiscard={() => setHeroSlotsDraft(savedHeroSlots)}
+            />
+          )}
+
+          {pendingNavSection && (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Unsaved Hero Trending Books warning"
+            >
+              <div className="bg-white border border-[#E4DFD5] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+                <h3 className="font-serif text-lg font-bold text-[#1C2420]">
+                  Leave without saving Hero Trending Books?
+                </h3>
+                <p className="text-sm text-[#525E57]">
+                  You have unsaved changes to the homepage hero books. Discard those changes and switch sections?
+                </p>
+                <div className="flex justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingNavSection(null)}
+                    className="px-4 h-9 rounded-xl border border-[#E4DFD5] text-sm font-semibold text-[#1C2420] cursor-pointer"
+                  >
+                    Stay &amp; Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dest = pendingNavSection;
+                      setHeroSlotsDraft(savedHeroSlots);
+                      setPendingNavSection(null);
+                      setActiveSection(dest);
+                    }}
+                    className="px-4 h-9 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Discard &amp; Leave
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           {/* ---------------------------------------------------------------
@@ -1722,6 +1838,61 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
+              4b. HERO TRENDING BOOKS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'hero-trending' && (
+            <HeroTrendingAdminSection
+              books={books}
+              slots={heroSlotsDraft}
+              tableMissing={heroTableMissing}
+              hasUnsavedChanges={hasUnsavedHeroChanges}
+              saving={busyAction === 'save-hero-trending'}
+              onChangeSlots={setHeroSlotsDraft}
+              onSave={handleSaveHeroTrendingBooks}
+              onDiscard={() => setHeroSlotsDraft(savedHeroSlots)}
+            />
+          )}
+
+          {pendingNavSection && (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Unsaved Hero Trending Books warning"
+            >
+              <div className="bg-white border border-[#E4DFD5] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+                <h3 className="font-serif text-lg font-bold text-[#1C2420]">
+                  Leave without saving Hero Trending Books?
+                </h3>
+                <p className="text-sm text-[#525E57]">
+                  You have unsaved changes to the homepage hero books. Discard those changes and switch sections?
+                </p>
+                <div className="flex justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingNavSection(null)}
+                    className="px-4 h-9 rounded-xl border border-[#E4DFD5] text-sm font-semibold text-[#1C2420] cursor-pointer"
+                  >
+                    Stay &amp; Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dest = pendingNavSection;
+                      setHeroSlotsDraft(savedHeroSlots);
+                      setPendingNavSection(null);
+                      setActiveSection(dest);
+                    }}
+                    className="px-4 h-9 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Discard &amp; Leave
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ---------------------------------------------------------------
               3. BOOK CATEGORIES SECTION
              --------------------------------------------------------------- */}
           {activeSection === 'categories' && (
@@ -2134,6 +2305,61 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
+              4b. HERO TRENDING BOOKS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'hero-trending' && (
+            <HeroTrendingAdminSection
+              books={books}
+              slots={heroSlotsDraft}
+              tableMissing={heroTableMissing}
+              hasUnsavedChanges={hasUnsavedHeroChanges}
+              saving={busyAction === 'save-hero-trending'}
+              onChangeSlots={setHeroSlotsDraft}
+              onSave={handleSaveHeroTrendingBooks}
+              onDiscard={() => setHeroSlotsDraft(savedHeroSlots)}
+            />
+          )}
+
+          {pendingNavSection && (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Unsaved Hero Trending Books warning"
+            >
+              <div className="bg-white border border-[#E4DFD5] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+                <h3 className="font-serif text-lg font-bold text-[#1C2420]">
+                  Leave without saving Hero Trending Books?
+                </h3>
+                <p className="text-sm text-[#525E57]">
+                  You have unsaved changes to the homepage hero books. Discard those changes and switch sections?
+                </p>
+                <div className="flex justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingNavSection(null)}
+                    className="px-4 h-9 rounded-xl border border-[#E4DFD5] text-sm font-semibold text-[#1C2420] cursor-pointer"
+                  >
+                    Stay &amp; Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dest = pendingNavSection;
+                      setHeroSlotsDraft(savedHeroSlots);
+                      setPendingNavSection(null);
+                      setActiveSection(dest);
+                    }}
+                    className="px-4 h-9 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Discard &amp; Leave
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ---------------------------------------------------------------
               5. ORDERS SECTION
              --------------------------------------------------------------- */}
           {activeSection === 'orders' && (
@@ -2349,6 +2575,61 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
+              4b. HERO TRENDING BOOKS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'hero-trending' && (
+            <HeroTrendingAdminSection
+              books={books}
+              slots={heroSlotsDraft}
+              tableMissing={heroTableMissing}
+              hasUnsavedChanges={hasUnsavedHeroChanges}
+              saving={busyAction === 'save-hero-trending'}
+              onChangeSlots={setHeroSlotsDraft}
+              onSave={handleSaveHeroTrendingBooks}
+              onDiscard={() => setHeroSlotsDraft(savedHeroSlots)}
+            />
+          )}
+
+          {pendingNavSection && (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Unsaved Hero Trending Books warning"
+            >
+              <div className="bg-white border border-[#E4DFD5] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+                <h3 className="font-serif text-lg font-bold text-[#1C2420]">
+                  Leave without saving Hero Trending Books?
+                </h3>
+                <p className="text-sm text-[#525E57]">
+                  You have unsaved changes to the homepage hero books. Discard those changes and switch sections?
+                </p>
+                <div className="flex justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingNavSection(null)}
+                    className="px-4 h-9 rounded-xl border border-[#E4DFD5] text-sm font-semibold text-[#1C2420] cursor-pointer"
+                  >
+                    Stay &amp; Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dest = pendingNavSection;
+                      setHeroSlotsDraft(savedHeroSlots);
+                      setPendingNavSection(null);
+                      setActiveSection(dest);
+                    }}
+                    className="px-4 h-9 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Discard &amp; Leave
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ---------------------------------------------------------------
               7. WISHLISTS SECTION (Admin Management View)
              --------------------------------------------------------------- */}
           {activeSection === 'wishlists' && (
@@ -2412,6 +2693,61 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
+              4b. HERO TRENDING BOOKS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'hero-trending' && (
+            <HeroTrendingAdminSection
+              books={books}
+              slots={heroSlotsDraft}
+              tableMissing={heroTableMissing}
+              hasUnsavedChanges={hasUnsavedHeroChanges}
+              saving={busyAction === 'save-hero-trending'}
+              onChangeSlots={setHeroSlotsDraft}
+              onSave={handleSaveHeroTrendingBooks}
+              onDiscard={() => setHeroSlotsDraft(savedHeroSlots)}
+            />
+          )}
+
+          {pendingNavSection && (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Unsaved Hero Trending Books warning"
+            >
+              <div className="bg-white border border-[#E4DFD5] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+                <h3 className="font-serif text-lg font-bold text-[#1C2420]">
+                  Leave without saving Hero Trending Books?
+                </h3>
+                <p className="text-sm text-[#525E57]">
+                  You have unsaved changes to the homepage hero books. Discard those changes and switch sections?
+                </p>
+                <div className="flex justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingNavSection(null)}
+                    className="px-4 h-9 rounded-xl border border-[#E4DFD5] text-sm font-semibold text-[#1C2420] cursor-pointer"
+                  >
+                    Stay &amp; Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dest = pendingNavSection;
+                      setHeroSlotsDraft(savedHeroSlots);
+                      setPendingNavSection(null);
+                      setActiveSection(dest);
+                    }}
+                    className="px-4 h-9 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Discard &amp; Leave
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ---------------------------------------------------------------
               8. CART SECTION (Admin Management View)
              --------------------------------------------------------------- */}
           {activeSection === 'cart' && (
@@ -2471,6 +2807,61 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 )}
               </div>
             </section>
+          )}
+
+          {/* ---------------------------------------------------------------
+              4b. HERO TRENDING BOOKS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'hero-trending' && (
+            <HeroTrendingAdminSection
+              books={books}
+              slots={heroSlotsDraft}
+              tableMissing={heroTableMissing}
+              hasUnsavedChanges={hasUnsavedHeroChanges}
+              saving={busyAction === 'save-hero-trending'}
+              onChangeSlots={setHeroSlotsDraft}
+              onSave={handleSaveHeroTrendingBooks}
+              onDiscard={() => setHeroSlotsDraft(savedHeroSlots)}
+            />
+          )}
+
+          {pendingNavSection && (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Unsaved Hero Trending Books warning"
+            >
+              <div className="bg-white border border-[#E4DFD5] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+                <h3 className="font-serif text-lg font-bold text-[#1C2420]">
+                  Leave without saving Hero Trending Books?
+                </h3>
+                <p className="text-sm text-[#525E57]">
+                  You have unsaved changes to the homepage hero books. Discard those changes and switch sections?
+                </p>
+                <div className="flex justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingNavSection(null)}
+                    className="px-4 h-9 rounded-xl border border-[#E4DFD5] text-sm font-semibold text-[#1C2420] cursor-pointer"
+                  >
+                    Stay &amp; Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dest = pendingNavSection;
+                      setHeroSlotsDraft(savedHeroSlots);
+                      setPendingNavSection(null);
+                      setActiveSection(dest);
+                    }}
+                    className="px-4 h-9 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Discard &amp; Leave
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           {/* ---------------------------------------------------------------
@@ -3012,6 +3403,61 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
             </section>
+          )}
+
+          {/* ---------------------------------------------------------------
+              4b. HERO TRENDING BOOKS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'hero-trending' && (
+            <HeroTrendingAdminSection
+              books={books}
+              slots={heroSlotsDraft}
+              tableMissing={heroTableMissing}
+              hasUnsavedChanges={hasUnsavedHeroChanges}
+              saving={busyAction === 'save-hero-trending'}
+              onChangeSlots={setHeroSlotsDraft}
+              onSave={handleSaveHeroTrendingBooks}
+              onDiscard={() => setHeroSlotsDraft(savedHeroSlots)}
+            />
+          )}
+
+          {pendingNavSection && (
+            <div
+              className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Unsaved Hero Trending Books warning"
+            >
+              <div className="bg-white border border-[#E4DFD5] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+                <h3 className="font-serif text-lg font-bold text-[#1C2420]">
+                  Leave without saving Hero Trending Books?
+                </h3>
+                <p className="text-sm text-[#525E57]">
+                  You have unsaved changes to the homepage hero books. Discard those changes and switch sections?
+                </p>
+                <div className="flex justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingNavSection(null)}
+                    className="px-4 h-9 rounded-xl border border-[#E4DFD5] text-sm font-semibold text-[#1C2420] cursor-pointer"
+                  >
+                    Stay &amp; Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dest = pendingNavSection;
+                      setHeroSlotsDraft(savedHeroSlots);
+                      setPendingNavSection(null);
+                      setActiveSection(dest);
+                    }}
+                    className="px-4 h-9 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    Discard &amp; Leave
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
         </main>
       </div>

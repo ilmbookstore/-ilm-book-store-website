@@ -19,6 +19,7 @@ import type {
   CatalogFilters,
   Category,
   CustomerReview,
+  HeroTrendingSlot,
   Review,
   StoreConfig,
 } from '../types';
@@ -53,6 +54,8 @@ interface HomePageProps {
   categories: Category[];
   reviews: Review[];
   customerReviews?: CustomerReview[];
+  heroTrendingSlots?: HeroTrendingSlot[];
+  heroTrendingLoading?: boolean;
   openReviewFormSignal?: number;
   showAnnouncement?: boolean;
   onDismissAnnouncement?: () => void;
@@ -85,6 +88,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   categories,
   reviews,
   customerReviews = [],
+  heroTrendingSlots = [],
+  heroTrendingLoading = false,
   openReviewFormSignal = 0,
   showAnnouncement = true,
   onDismissAnnouncement,
@@ -335,6 +340,8 @@ export const HomePage: React.FC<HomePageProps> = ({
     <main className="overflow-x-clip">
       {/* 1. HERO SECTION */}
       <HeroBanner
+        heroTrendingSlots={heroTrendingSlots}
+        heroTrendingLoading={heroTrendingLoading}
         showAnnouncement={showAnnouncement}
         onDismissAnnouncement={onDismissAnnouncement}
         onNavigate={onNavigate}

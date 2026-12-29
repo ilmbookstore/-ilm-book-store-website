@@ -296,6 +296,13 @@ export interface AdminWishlistRecord {
   createdAt: string;
 }
 
+export interface HeroTrendingSlot {
+  position: 1 | 2 | 3 | 4;
+  bookId: string | null;
+  book?: Book | null;
+  updatedAt?: string;
+}
+
 export interface AdminCartRecord {
   id: string;
   customerId: string;

@@ -8,6 +8,7 @@ import type {
   Category,
   CustomerReview,
   CustomerReviewStatus,
+  HeroTrendingSlot,
   StoreConfig,
 } from '../types';
 
@@ -577,5 +578,100 @@ export async function deleteAdminReview(reviewId: string): Promise<void> {
   const { error } = await supabase.from('reviews').delete().eq('id', reviewId);
   if (error) {
     throw new Error(`Failed to delete review: ${error.message}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Admin Hero Trending Books Management (Positions 1 to 4)
+// ---------------------------------------------------------------------------
+
+export async function fetchHeroTrendingBooksForAdmin(): Promise<{
+  slots: HeroTrendingSlot[];
+  tableMissing: boolean;
+}> {
+  const { data, error } = await supabase
+    .from('hero_trending_books')
+    .select(
+      'position, book_id, updated_at, books(id, title, slug, author, publisher, language, category_id, price, sale_price, stock, isbn, description, is_active, image_url, created_at, categories(id, name, slug, is_active))',
+    )
+    .order('position', { ascending: true });
+
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      return {
+        slots: ([1, 2, 3, 4] as const).map((pos) => ({
+          position: pos,
+          bookId: null,
+          book: null,
+        })),
+        tableMissing: true,
+      };
+    }
+    throw new Error(`Failed to load Hero Trending Books: ${error.message}`);
+  }
+
+  const slotMap = new Map<number, HeroTrendingSlot>();
+  for (const row of data ?? []) {
+    const pos = Number(row.position);
+    if (pos < 1 || pos > 4) continue;
+    const rawRel = row.books as unknown;
+    const rawBook = Array.isArray(rawRel) ? rawRel[0] : rawRel;
+    const mappedBook =
+      rawBook && typeof rawBook === 'object'
+        ? mapAdminBookRow(rawBook as Record<string, unknown>)
+        : null;
+
+    slotMap.set(pos, {
+      position: pos as 1 | 2 | 3 | 4,
+      bookId: row.book_id ? String(row.book_id) : null,
+      book: mappedBook,
+      updatedAt: row.updated_at ? String(row.updated_at) : undefined,
+    });
+  }
+
+  return {
+    slots: ([1, 2, 3, 4] as const).map(
+      (pos) =>
+        slotMap.get(pos) ?? {
+          position: pos,
+          bookId: null,
+          book: null,
+        },
+    ),
+    tableMissing: false,
+  };
+}
+
+export async function saveHeroTrendingBooksForAdmin(
+  slots: Array<{ position: 1 | 2 | 3 | 4; bookId: string | null }>,
+): Promise<void> {
+  if (slots.length !== 4) {
+    throw new Error('Exactly 4 hero book positions (1 to 4) are required.');
+  }
+
+  const seenBookIds = new Set<string>();
+  const normalized = ([1, 2, 3, 4] as const).map((pos) => {
+    const match = slots.find((s) => s.position === pos);
+    const bookId = match?.bookId ? String(match.bookId).trim() : null;
+    if (bookId) {
+      if (seenBookIds.has(bookId)) {
+        throw new Error('The same book cannot be assigned to multiple hero positions.');
+      }
+      seenBookIds.add(bookId);
+    }
+    return { position: pos, bookId };
+  });
+
+  const { error } = await supabase.rpc('save_hero_trending_books', {
+    p_slots: normalized,
+  });
+
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01') {
+      throw new Error(
+        'Database setup required: run supabase/migrations/007_hero_trending_books.sql in Supabase SQL Editor first.',
+      );
+    }
+    throw new Error(`Failed to save Hero Trending Books: ${error.message}`);
   }
 }

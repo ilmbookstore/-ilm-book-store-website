@@ -68,17 +68,19 @@
   display: none;
 }
 
-.hero-gold-text {
-  color: #E3C16E;
-  background: linear-gradient(180deg, #F6E09C 0%, #DFB962 56%, #BD9137 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+.hero-banner-stage {
+  min-height: calc(100svh - var(--hero-mobile-offset, 90px));
 }
 
-.hero-cover-grain {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.28) 0.5px, transparent 0.5px);
-  background-size: 4px 4px;
+@media (min-width: 1024px) {
+  .hero-banner-stage {
+    min-height: calc(100svh - var(--hero-desktop-offset, 97px));
+  }
+}
+
+.hero-gold-text {
+  color: #E5C267;
+  text-shadow: 0 2px 16px rgba(212, 175, 90, 0.2);
 }
 
 .hero-wood-grain {

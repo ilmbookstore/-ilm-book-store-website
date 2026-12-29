@@ -14,6 +14,7 @@ import {
   fetchActiveBooksFromSupabase,
   fetchActiveCategoriesFromSupabase,
   fetchApprovedCustomerReviewsFromSupabase,
+  fetchHeroTrendingBooksFromSupabase,
   fetchStoreConfigFromSupabase,
   submitCustomerReviewToSupabase,
 } from './services/supabaseCatalogService';
@@ -59,6 +60,7 @@ import type {
   Category,
   CustomerRecord,
   CustomerReview,
+  HeroTrendingSlot,
   Order,
   PaymentMethod,
   Review,
@@ -150,6 +152,8 @@ export default function App() {
   const [detailError, setDetailError] = useState<string | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [customerReviews, setCustomerReviews] = useState<CustomerReview[]>([]);
+  const [heroTrendingSlots, setHeroTrendingSlots] = useState<HeroTrendingSlot[]>([]);
+  const [heroTrendingLoading, setHeroTrendingLoading] = useState<boolean>(true);
   const [reviewFormSignal, setReviewFormSignal] = useState(0);
   const [showAnnouncement, setShowAnnouncement] = useState(true);
   const [storeConfig, setStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
@@ -268,7 +272,7 @@ export default function App() {
     }
   }, []);
 
-  // Load store config & reviews
+  // Load store config, reviews & hero trending books
   const loadSupabaseCustomerReviews = useCallback(async () => {
     try {
       const approved = await fetchApprovedCustomerReviewsFromSupabase();
@@ -278,10 +282,27 @@ export default function App() {
     }
   }, []);
 
+  const loadSupabaseHeroTrendingBooks = useCallback(async () => {
+    setHeroTrendingLoading(true);
+    try {
+      const slots = await fetchHeroTrendingBooksFromSupabase();
+      setHeroTrendingSlots(slots);
+    } catch (err) {
+      console.error('Supabase hero trending books load failed:', err);
+      setHeroTrendingSlots([]);
+    } finally {
+      setHeroTrendingLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     void (async () => {
-      await Promise.all([loadSupabaseStoreConfig(), loadSupabaseCustomerReviews()]);
+      await Promise.all([
+        loadSupabaseStoreConfig(),
+        loadSupabaseCustomerReviews(),
+        loadSupabaseHeroTrendingBooks(),
+      ]);
       const cloudReviews = await fetchReviewsFromCloud();
       if (!active) return;
       setReviews(cloudReviews);
@@ -289,7 +310,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [loadSupabaseCustomerReviews, loadSupabaseStoreConfig]);
+  }, [loadSupabaseCustomerReviews, loadSupabaseHeroTrendingBooks, loadSupabaseStoreConfig]);
 
   // Persist guest cart in localStorage
   useEffect(() => {
@@ -865,6 +886,7 @@ export default function App() {
               loadSupabaseCatalog(),
               loadSupabaseStoreConfig(),
               loadSupabaseCustomerReviews(),
+              loadSupabaseHeroTrendingBooks(),
             ]);
           }}
           onSignOut={async () => {
@@ -907,6 +929,8 @@ export default function App() {
               categories={categories}
               reviews={reviews}
               customerReviews={customerReviews}
+              heroTrendingSlots={heroTrendingSlots}
+              heroTrendingLoading={heroTrendingLoading}
               openReviewFormSignal={reviewFormSignal}
               showAnnouncement={showAnnouncement}
               onDismissAnnouncement={() => setShowAnnouncement(false)}

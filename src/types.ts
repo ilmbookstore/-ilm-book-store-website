@@ -209,6 +209,7 @@ export interface ReadingGuideArticle {
 export type AppPage =
   | 'home'
   | 'catalog'
+  | 'best-sellers'
   | 'book'
   | 'publishers'
   | 'authors'
@@ -301,6 +302,16 @@ export interface HeroTrendingSlot {
   bookId: string | null;
   book?: Book | null;
   updatedAt?: string;
+}
+
+export interface BestSellerRecord {
+  id: string;
+  bookId: string;
+  isActive: boolean;
+  displayOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  book: Book;
 }
 
 export interface AdminCartRecord {

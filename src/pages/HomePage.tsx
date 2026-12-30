@@ -1,17 +1,23 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  Banknote,
-  BookText,
+  BookOpen,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
+  Headphones,
+  Heart,
+  Layers,
+  LayoutGrid,
+  Leaf,
+  Package,
+  Scale,
   ShieldCheck,
+  ShoppingCart,
   Star,
   Truck,
+  Users,
 } from 'lucide-react';
-import { STORE_FAQS, STORE_IMAGES } from '../data/catalog';
+import { STORE_FAQS } from '../data/catalog';
 import { resolveStoreCategories } from '../services/supabaseCatalogService';
 import type {
   AppPage,
@@ -23,31 +29,7 @@ import type {
   Review,
   StoreConfig,
 } from '../types';
-import { BookCard } from '../components/BookCard';
 import { HeroBanner } from '../components/HeroBanner';
-
-const BEST_SELLER_TITLE_MATCHERS: Array<(normalized: string) => boolean> = [
-  (n) =>
-    n === 'seerat e umar ibn al khattab' ||
-    n.includes('seerat e umar') ||
-    n.includes('seerat umar'),
-  (n) =>
-    n === 'ar raheeq al makhtum' ||
-    n === 'al raheeq al makhtum' ||
-    n.includes('raheeq al makhtum'),
-  (n) =>
-    n === 'tareekh se sabak' ||
-    n === 'tareekh se sabaq' ||
-    n.includes('tareekh se sabak') ||
-    n.includes('tareekh se sabaq'),
-];
-
-function normalizeBookTitle(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
 
 interface HomePageProps {
   books: Book[];
@@ -80,6 +62,147 @@ interface HomePageProps {
   }) => Promise<void>;
 }
 
+interface TrendingCardSpec {
+  position: number;
+  title: string;
+  author: string;
+  price: number;
+  originalPrice: number;
+  discountPercent: number;
+  coverSrc: string;
+  matchTerms: string[];
+  titleColorClass: string;
+  titleZoneClass: string;
+}
+
+const REFERENCE_TRENDING_BOOKS: TrendingCardSpec[] = [
+  {
+    position: 1,
+    title: 'Tafsir Ibn Kathir',
+    author: 'Ibn Kathir',
+    price: 799,
+    originalPrice: 1099,
+    discountPercent: 27,
+    coverSrc: '/images/hero/tafsir-cover.jpg',
+    matchTerms: ['tafsir ibn kathir', 'ibn kathir'],
+    titleColorClass: 'text-[#F6E6B7]',
+    titleZoneClass: 'bottom-[15%] inset-x-[20%] h-[17%]',
+  },
+  {
+    position: 2,
+    title: 'Sahih al-Bukhari',
+    author: 'Imam al-Bukhari',
+    price: 749,
+    originalPrice: 999,
+    discountPercent: 25,
+    coverSrc: '/images/hero/bukhari-cover.jpg',
+    matchTerms: ['sahih al bukhari', 'bukhari'],
+    titleColorClass: 'text-[#123A2C]',
+    titleZoneClass: 'bottom-[17%] inset-x-[17%] h-[22%]',
+  },
+  {
+    position: 3,
+    title: 'Stories of the Prophets',
+    author: 'Ibn Ishaq',
+    price: 699,
+    originalPrice: 949,
+    discountPercent: 26,
+    coverSrc: '/images/hero/seerah-cover.jpg',
+    matchTerms: ['stories of the prophets', 'prophet'],
+    titleColorClass: 'text-[#F6E4AC]',
+    titleZoneClass: 'bottom-[14%] inset-x-[16%] h-[24%]',
+  },
+  {
+    position: 4,
+    title: 'The History of Islam',
+    author: 'Akram Khan',
+    price: 649,
+    originalPrice: 899,
+    discountPercent: 28,
+    coverSrc: '/images/hero/history-cover.jpg',
+    matchTerms: ['history of islam'],
+    titleColorClass: 'text-[#143729]',
+    titleZoneClass: 'bottom-[14%] inset-x-[18%] h-[22%]',
+  },
+  {
+    position: 5,
+    title: 'Riyad as-Salihin',
+    author: 'Imam an-Nawawi',
+    price: 699,
+    originalPrice: 929,
+    discountPercent: 25,
+    coverSrc: '/images/hero/riyad-cover.jpg',
+    matchTerms: ['riyad as salihin', 'riyad'],
+    titleColorClass: 'text-[#F6E6B7]',
+    titleZoneClass: 'bottom-[16%] inset-x-[18%] h-[24%]',
+  },
+];
+
+const FEATURE_BENEFITS = [
+  {
+    title: 'All India Delivery',
+    subtitle: 'Across 200+ Pin Codes',
+    Icon: Truck,
+  },
+  {
+    title: 'Authentic Books',
+    subtitle: 'Genuine & Original',
+    Icon: ShieldCheck,
+  },
+  {
+    title: 'Secure Packaging',
+    subtitle: 'Books Delivered Safely',
+    Icon: Package,
+  },
+  {
+    title: 'Trusted & Reliable',
+    subtitle: 'Loved by Readers',
+    Icon: Headphones,
+  },
+] as const;
+
+const CATEGORY_TILES: Array<{
+  label: string;
+  searchTerm: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}> = [
+    { label: 'Quran & Tafsir', searchTerm: 'Quran', Icon: BookOpen },
+    { label: 'Hadith', searchTerm: 'Hadith', Icon: Layers },
+    {
+      label: 'Seerah',
+      searchTerm: 'Seerah',
+      Icon: ({ className }) => (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+          <path d="M12 3v2" />
+          <path d="M6 12c0-3.2 2.6-5.5 6-7 3.4 1.5 6 3.8 6 7" />
+          <path d="M4 12h16v8H4z" />
+          <path d="M10 20v-4a2 2 0 0 1 4 0v4" />
+        </svg>
+      ),
+    },
+    {
+      label: 'Islamic History',
+      searchTerm: 'History',
+      Icon: ({ className }) => (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+          <path d="M12 2l2 4h-4l2-4z" />
+          <path d="M9 6h6v4H9z" />
+          <path d="M7 10h10v10H7z" />
+          <path d="M5 20h14" />
+          <path d="M10.5 20v-3.5a1.5 1.5 0 0 1 3 0V20" />
+        </svg>
+      ),
+    },
+    { label: 'Spirituality', searchTerm: 'Spirituality', Icon: Leaf },
+    { label: 'Fiqh & Law', searchTerm: 'Fiqh', Icon: Scale },
+    { label: 'Family & Society', searchTerm: 'Family', Icon: Users },
+    { label: 'View All', searchTerm: '', Icon: LayoutGrid },
+  ];
+
+function normalizeText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
 const REVIEW_COOLDOWN_KEY = 'ilm_last_review_submit_v1';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -91,24 +214,15 @@ export const HomePage: React.FC<HomePageProps> = ({
   heroTrendingSlots = [],
   heroTrendingLoading = false,
   openReviewFormSignal = 0,
-  showAnnouncement = true,
-  onDismissAnnouncement,
-  storeConfig: _storeConfig,
   wishlistIds,
-  loading = false,
   error = null,
   onRetry,
   onToggleWishlist,
   onAddToCart,
   onNavigate,
-  onSubscribeNewsletter,
   onSubmitCustomerReview,
 }) => {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
-  const [failedCategoryImages, setFailedCategoryImages] = useState<Record<string, boolean>>({});
-  const [newsletterEmail, setNewsletterEmail] = useState('');
-  const [newsletterBusy, setNewsletterBusy] = useState(false);
-  const [newsletterDone, setNewsletterDone] = useState(false);
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [revName, setRevName] = useState('');
   const [revEmail, setRevEmail] = useState('');
@@ -120,9 +234,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [revError, setRevError] = useState('');
   const [revSuccess, setRevSuccess] = useState(false);
   const reviewsSectionRef = useRef<HTMLElement>(null);
-  const categoriesTrackRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
 
   useEffect(() => {
     if (openReviewFormSignal > 0) {
@@ -133,82 +244,6 @@ export const HomePage: React.FC<HomePageProps> = ({
       }, 80);
     }
   }, [openReviewFormSignal]);
-
-  const featuredCategories = useMemo(
-    () => resolveStoreCategories(categories),
-    [categories],
-  );
-
-  const updateCategoryScrollState = useCallback(() => {
-    const el = categoriesTrackRef.current;
-    if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }, []);
-
-  useEffect(() => {
-    updateCategoryScrollState();
-    const handleResize = () => updateCategoryScrollState();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [featuredCategories.length, updateCategoryScrollState]);
-
-  const scrollCategories = (direction: 'left' | 'right') => {
-    const el = categoriesTrackRef.current;
-    if (!el) return;
-    const step = Math.max(280, Math.round(el.clientWidth * 0.75));
-    el.scrollBy({
-      left: direction === 'left' ? -step : step,
-      behavior: 'smooth',
-    });
-  };
-
-  const quranCategory = useMemo(
-    () => featuredCategories.find((c) => c.slug === 'quran-tafseer'),
-    [featuredCategories],
-  );
-
-  const bestSellerBooks = useMemo(() => {
-    const picked: Book[] = [];
-    const seenIds = new Set<string>();
-
-    for (const matcher of BEST_SELLER_TITLE_MATCHERS) {
-      const match = books.find((b) => !seenIds.has(b.id) && matcher(normalizeBookTitle(b.title)));
-      if (match) {
-        picked.push(match);
-        seenIds.add(match.id);
-      }
-    }
-
-    for (const b of books) {
-      if (picked.length >= 4) break;
-      if (!seenIds.has(b.id) && b.isBestseller) {
-        picked.push(b);
-        seenIds.add(b.id);
-      }
-    }
-
-    return picked.slice(0, 4);
-  }, [books]);
-
-  const bestSellerIds = useMemo(
-    () => new Set(bestSellerBooks.map((b) => b.id)),
-    [bestSellerBooks],
-  );
-
-  const quranBooks = useMemo(
-    () =>
-      books
-        .filter(
-          (b) =>
-            !bestSellerIds.has(b.id) &&
-            ((quranCategory?.dbId && b.categoryId === quranCategory.dbId) ||
-              b.categorySlug === 'quran-tafseer' ||
-              b.category.toLowerCase().includes('quran')),
-        )
-        .slice(0, 3),
-    [books, bestSellerIds, quranCategory],
-  );
 
   const displayReviews = useMemo(() => {
     if (customerReviews.length > 0) {
@@ -322,35 +357,144 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const faqs = useMemo(() => STORE_FAQS.slice(0, 5), []);
+  const storeCategories = useMemo(
+    () => resolveStoreCategories(categories),
+    [categories],
+  );
 
-  const handleNewsletterSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newsletterEmail.trim()) return;
-    setNewsletterBusy(true);
-    try {
-      await onSubscribeNewsletter(newsletterEmail.trim());
-      setNewsletterDone(true);
-      setNewsletterEmail('');
-    } finally {
-      setNewsletterBusy(false);
+  const trendingCards = useMemo(() => {
+    return REFERENCE_TRENDING_BOOKS.map((spec) => {
+      const slotBook = heroTrendingSlots.find((s) => s.position === spec.position)?.book;
+      const dbMatch =
+        slotBook ||
+        books.find((b) => {
+          const norm = normalizeText(b.title);
+          return spec.matchTerms.some((t) => norm.includes(t));
+        }) ||
+        null;
+
+      const effectiveTitle = slotBook ? slotBook.title : spec.title;
+      const effectiveAuthor = slotBook ? slotBook.author : spec.author;
+      const effectivePrice =
+        slotBook && slotBook.price > 0 ? slotBook.price : spec.price;
+      const effectiveOriginal =
+        slotBook && slotBook.originalPrice > effectivePrice
+          ? slotBook.originalPrice
+          : spec.originalPrice;
+      const discount =
+        effectiveOriginal > effectivePrice
+          ? Math.round(((effectiveOriginal - effectivePrice) / effectiveOriginal) * 100)
+          : spec.discountPercent;
+
+      const hasCustomPhoto = Boolean(slotBook?.imageUrl);
+      const coverSrc = hasCustomPhoto ? slotBook!.imageUrl! : spec.coverSrc;
+
+      const fallbackBook: Book = dbMatch ?? {
+        id: `showcase-${spec.position}`,
+        title: effectiveTitle,
+        author: effectiveAuthor,
+        publisher: 'Ilm Book Store',
+        language: 'English',
+        category: 'Islamic Books',
+        price: effectivePrice,
+        originalPrice: effectiveOriginal,
+        stock: 10,
+        isbn: '',
+        description: '',
+        imageUrl: coverSrc,
+        isActive: true,
+        updatedAt: '',
+      };
+
+      return {
+        spec,
+        dbBook: dbMatch,
+        cartBook: fallbackBook,
+        title: effectiveTitle,
+        author: effectiveAuthor,
+        price: effectivePrice,
+        originalPrice: effectiveOriginal,
+        discount,
+        coverSrc,
+        hasCustomPhoto,
+      };
+    });
+  }, [books, heroTrendingSlots]);
+
+  const handleCategoryClick = (label: string, searchTerm: string) => {
+    if (!searchTerm) {
+      onNavigate('catalog', {
+        filters: { language: 'All', category: 'All', categoryId: 'All', search: '' },
+      });
+      return;
     }
+
+    const matchedCat = storeCategories.find((c) => {
+      const n = normalizeText(c.name);
+      return (
+        n.includes(normalizeText(searchTerm)) ||
+        (label === 'Seerah' && n.includes('prophet'))
+      );
+    });
+
+    if (matchedCat) {
+      onNavigate('catalog', {
+        filters: {
+          language: 'All',
+          category: matchedCat.name,
+          categoryId: matchedCat.dbId || 'All',
+        },
+      });
+      return;
+    }
+
+    onNavigate('catalog', {
+      filters: {
+        language: 'All',
+        category: 'All',
+        categoryId: 'All',
+        search: searchTerm,
+      },
+    });
   };
 
   return (
-    <main className="overflow-x-clip">
+    <main className="bg-white overflow-x-clip">
       {/* 1. HERO SECTION */}
       <HeroBanner
         heroTrendingSlots={heroTrendingSlots}
         heroTrendingLoading={heroTrendingLoading}
-        showAnnouncement={showAnnouncement}
-        onDismissAnnouncement={onDismissAnnouncement}
         onNavigate={onNavigate}
       />
 
+      {/* 2. FEATURE BENEFITS STRIP */}
+      <section className="bg-white border-b border-[#E5E7EB]">
+        <div className="mx-auto max-w-[1220px] px-4 sm:px-6 py-4 sm:py-5">
+          <div className="grid grid-cols-2 gap-4 lg:flex lg:items-center lg:justify-between lg:gap-6">
+            {FEATURE_BENEFITS.map(({ title, subtitle, Icon }) => (
+              <div key={title} className="flex items-center gap-3">
+                <Icon
+                  className="h-6 w-6 text-[#064E3B] shrink-0 stroke-[1.55]"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-[#111827] leading-tight">
+                    {title}
+                  </p>
+                  <p className="text-[11.5px] text-[#6B7280] leading-tight mt-0.5">
+                    {subtitle}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {error && (
-        <section className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6">
-          <div className="p-4 bg-[#FDF2F2] border border-[#E8B8B8] rounded-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm text-[#8C2D2D]">
+        <section className="mx-auto max-w-[1220px] px-4 sm:px-6 pt-5">
+          <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-lg flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-[#991B1B]">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -358,179 +502,179 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={onRetry}
-                className="h-9 px-4 bg-[#144536] text-white text-xs font-semibold rounded-sm hover:bg-[#0E3328] whitespace-nowrap cursor-pointer"
+                className="h-8 px-3.5 bg-[#064E3B] text-white text-xs font-semibold rounded-md cursor-pointer"
               >
-                Retry Loading Catalog
+                Retry
               </button>
             )}
           </div>
         </section>
       )}
 
-      {/* 2. BEST SELLERS */}
-      {!loading && bestSellerBooks.length > 0 && (
-        <section className="bg-white border-b border-[#E4DFD5] py-8 sm:py-12 lg:py-16">
-          <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-            <div className="flex items-baseline justify-between gap-3 mb-5 sm:mb-8">
-              <div>
-                <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
-                  Best Sellers
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('catalog', {
-                    filters: { language: 'All', category: 'All', categoryId: 'All' },
-                  })
-                }
-                className="text-sm font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-              >
-                <span>See All Books</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div
-              className={`grid grid-cols-1 sm:grid-cols-2 gap-6 ${
-                bestSellerBooks.length === 2
-                  ? 'lg:grid-cols-2'
-                  : bestSellerBooks.length >= 4
-                    ? 'lg:grid-cols-4'
-                    : 'lg:grid-cols-3'
-              }`}
-            >
-              {bestSellerBooks.map((book) => (
-                <BookCard
-                  key={book.id}
-                  book={book}
-                  isWishlisted={wishlistIds.includes(book.id)}
-                  onToggleWishlist={onToggleWishlist}
-                  onAddToCart={onAddToCart}
-                  onSelectBook={(id) => onNavigate('book', { bookId: id })}
-                />
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 3. EXPLORE BOOK CATEGORIES */}
-      <section
-        id="explore-book-categories"
-        className="border-b border-[#E4DFD5] bg-[#FAF9F6] py-14 lg:py-16"
-      >
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+      {/* 3. TRENDING BOOKS (5 Compact Cards in 1 Horizontal Row on Desktop) */}
+      <section className="bg-white pt-8 pb-6">
+        <div className="mx-auto max-w-[1220px] px-4 sm:px-6">
+          <div className="flex items-end justify-between gap-4 mb-4">
             <div>
-              <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
-                Explore Book Categories
+              <h2 className="text-[22px] sm:text-[24px] font-bold text-[#111827] leading-tight">
+                Trending Books
               </h2>
+              <p className="text-[12.5px] sm:text-[13px] text-[#6B7280] mt-0.5">
+                Most loved and highly rated Islamic books by our readers.
+              </p>
             </div>
-            <div className="flex items-center gap-4">
-              {(canScrollLeft || canScrollRight) && (
-                <div className="hidden md:flex items-center gap-1.5" aria-label="Scroll categories">
-                  <button
-                    type="button"
-                    onClick={() => scrollCategories('left')}
-                    disabled={!canScrollLeft}
-                    aria-label="Scroll categories left"
-                    className="h-9 w-9 rounded-sm border border-[#D8D1C4] bg-white text-[#1C2420] hover:border-[#144536] hover:text-[#144536] disabled:opacity-35 disabled:pointer-events-none transition-colors inline-flex items-center justify-center cursor-pointer"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => scrollCategories('right')}
-                    disabled={!canScrollRight}
-                    aria-label="Scroll categories right"
-                    className="h-9 w-9 rounded-sm border border-[#D8D1C4] bg-white text-[#1C2420] hover:border-[#144536] hover:text-[#144536] disabled:opacity-35 disabled:pointer-events-none transition-colors inline-flex items-center justify-center cursor-pointer"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('catalog', {
-                    filters: { language: 'All', category: 'All', categoryId: 'All' },
-                  })
-                }
-                className="text-sm font-semibold text-[#144536] hover:underline inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-              >
-                <span>Browse Full Catalog</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate('catalog', {
+                  filters: { language: 'All', category: 'All', categoryId: 'All' },
+                })
+              }
+              className="text-[12.5px] font-semibold text-[#111827] hover:text-[#064E3B] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            >
+              <span>View All</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
 
-          <div
-            ref={categoriesTrackRef}
-            onScroll={updateCategoryScrollState}
-            className="flex flex-nowrap items-stretch gap-5 sm:gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-1"
-          >
-            {featuredCategories.map((cat) => {
-              const displayImage = failedCategoryImages[cat.id]
-                ? STORE_IMAGES.englishBooks
-                : cat.imageUrl;
+          <div className="flex overflow-x-auto no-scrollbar snap-x snap-mandatory gap-3.5 pb-1 lg:grid lg:grid-cols-5 lg:gap-4 lg:overflow-visible">
+            {trendingCards.map((card) => {
+              const isWishlisted = card.dbBook
+                ? wishlistIds.includes(card.dbBook.id)
+                : false;
 
               return (
                 <article
-                  key={cat.id}
-                  className="group w-[268px] sm:w-[292px] lg:w-[312px] shrink-0 snap-start flex flex-col bg-white border border-[#E4DFD5] rounded-md overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-14px_rgba(20,69,54,0.18)]"
+                  key={card.spec.position}
+                  className="w-[178px] sm:w-[200px] lg:w-auto shrink-0 snap-start bg-white border border-[#E5E7EB] rounded-[10px] p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] flex flex-col justify-between hover:shadow-sm transition-shadow"
                 >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onNavigate('catalog', {
-                        filters: {
-                          language: 'All',
-                          category: cat.name,
-                          categoryId: cat.dbId || 'All',
-                        },
-                      })
-                    }
-                    className="aspect-[4/3] w-full shrink-0 overflow-hidden bg-[#EAE5DA] text-left cursor-pointer"
-                  >
-                    <img
-                      src={displayImage}
-                      alt={cat.name}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      onError={() =>
-                        setFailedCategoryImages((prev) => ({ ...prev, [cat.id]: true }))
+                  <div>
+                    {/* Compact Cover Box */}
+                    <div
+                      onClick={() =>
+                        card.dbBook
+                          ? onNavigate('book', { bookId: card.dbBook.id })
+                          : onNavigate('catalog', { filters: { search: card.title } })
                       }
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
-                  </button>
-                  <div className="p-5 flex flex-col flex-1 justify-between">
-                    <div>
-                      <h3 className="font-heading text-xl font-bold text-[#1C2420]">
-                        {cat.name}
-                      </h3>
-                      {cat.description && (
-                        <p className="mt-1.5 text-sm text-[#525E57] line-clamp-2 min-h-[2.5rem]">
-                          {cat.description}
-                        </p>
-                      )}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          if (card.dbBook) {
+                            onNavigate('book', { bookId: card.dbBook.id });
+                          } else {
+                            onNavigate('catalog', { filters: { search: card.title } });
+                          }
+                        }
+                      }}
+                      className="relative bg-[#F8F8F5] rounded-[6px] h-[168px] sm:h-[176px] flex items-center justify-center p-2.5 mb-2.5 cursor-pointer"
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (card.dbBook) {
+                            onToggleWishlist(card.dbBook.id);
+                          } else {
+                            onNavigate('catalog', { filters: { search: card.title } });
+                          }
+                        }}
+                        aria-label={
+                          isWishlisted
+                            ? `Remove ${card.title} from wishlist`
+                            : `Save ${card.title} to wishlist`
+                        }
+                        className="absolute top-2 right-2 z-20 p-1 text-[#4B5563] hover:text-[#064E3B] cursor-pointer"
+                      >
+                        <Heart
+                          className={`h-4 w-4 ${isWishlisted ? 'fill-[#064E3B] text-[#064E3B]' : ''
+                            }`}
+                        />
+                      </button>
+
+                      {/* Framed Upright Book Cover with Subtle Spine & Page Edge */}
+                      <div className="relative h-full aspect-[2/3] flex items-stretch shadow-[4px_6px_12px_rgba(0,0,0,0.18)]">
+                        <div className="relative flex-1 rounded-l-[2px] overflow-hidden">
+                          <img
+                            src={card.coverSrc}
+                            alt={card.title}
+                            className="h-full w-full object-cover"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-black/25 to-transparent"
+                          />
+                          {!card.hasCustomPhoto && (
+                            <div
+                              className={`absolute z-10 flex items-center justify-center text-center px-1 ${card.spec.titleZoneClass}`}
+                            >
+                              <span
+                                className={`text-[9px] font-bold leading-tight ${card.spec.titleColorClass}`}
+                              >
+                                {card.title}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        <div
+                          aria-hidden="true"
+                          className="w-[3px] my-[2px] rounded-r-[1px] bg-[#ECE4D0] border-y border-r border-[#D6CBB1]"
+                        />
+                      </div>
                     </div>
 
+                    {/* Title & Author */}
                     <button
                       type="button"
                       onClick={() =>
-                        onNavigate('catalog', {
-                          filters: {
-                            language: 'All',
-                            category: cat.name,
-                            categoryId: cat.dbId || 'All',
-                          },
-                        })
+                        card.dbBook
+                          ? onNavigate('book', { bookId: card.dbBook.id })
+                          : onNavigate('catalog', { filters: { search: card.title } })
                       }
-                      className="mt-5 w-full h-10 bg-[#144536] text-white text-xs font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="text-left w-full cursor-pointer"
                     >
-                      <span>Explore Category</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
+                      <h3 className="text-[13px] font-bold text-[#111827] leading-snug line-clamp-1 hover:text-[#064E3B]">
+                        {card.title}
+                      </h3>
+                    </button>
+                    <p className="text-[11.5px] text-[#6B7280] mt-0.5 line-clamp-1">
+                      {card.author}
+                    </p>
+                  </div>
+
+                  <div>
+                    {/* Price Row */}
+                    <div className="mt-2 flex items-center gap-1.5 flex-wrap tabular-nums">
+                      <span className="text-[14.5px] font-bold text-[#111827]">
+                        ₹{card.price.toLocaleString('en-IN')}
+                      </span>
+                      {card.originalPrice > card.price && (
+                        <span className="text-[11.5px] text-[#9CA3AF] line-through">
+                          ₹{card.originalPrice.toLocaleString('en-IN')}
+                        </span>
+                      )}
+                      {card.discount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-[4px] bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold leading-none">
+                          {card.discount}% OFF
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Add to Cart Button */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (card.dbBook) {
+                          onAddToCart(card.dbBook, 1);
+                        } else {
+                          onNavigate('catalog', { filters: { search: card.title } });
+                        }
+                      }}
+                      className="mt-2.5 w-full h-[34px] rounded-[6px] bg-[#EAF4EE] hover:bg-[#D7EBE0] border border-[#D4E6DC] text-[#064E3B] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <ShoppingCart className="h-3.5 w-3.5 shrink-0" />
+                      <span>Add to Cart</span>
                     </button>
                   </div>
                 </article>
@@ -540,162 +684,95 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 4. WHY SHOP WITH ILM BOOK STORE? */}
-      <section className="bg-white border-b border-[#E4DFD5] py-12 lg:py-14">
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-          <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420] mb-8">
-            Why Shop With ILM Book Store?
-          </h2>
+      {/* 4. SHOP BY CATEGORY (8 Horizontal Tiles) */}
+      <section id="shop-by-category" className="bg-white pt-4 pb-7">
+        <div className="mx-auto max-w-[1220px] px-4 sm:px-6">
+          <div className="flex items-end justify-between gap-4 mb-4">
+            <div>
+              <h2 className="text-[22px] sm:text-[24px] font-bold text-[#111827] leading-tight">
+                Shop by Category
+              </h2>
+              <p className="text-[12.5px] sm:text-[13px] text-[#6B7280] mt-0.5">
+                Discover books on various topics in Islam.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate('catalog', {
+                  filters: { language: 'All', category: 'All', categoryId: 'All' },
+                })
+              }
+              className="text-[12.5px] font-semibold text-[#111827] hover:text-[#064E3B] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            >
+              <span>View All</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-7 lg:gap-0 lg:divide-x lg:divide-[#E4DFD5]">
-            {[
-              {
-                title: 'Authentic Books',
-                description: 'Genuine editions from trusted publishers.',
-                Icon: BookText,
-              },
-              {
-                title: 'Secure Payments',
-                description: 'UPI, Cards & Cash on Delivery.',
-                Icon: Banknote,
-              },
-              {
-                title: 'Delivery Across India',
-                description: 'Free shipping on orders above ₹800.',
-                Icon: Truck,
-              },
-              {
-                title: 'Carefully Packed',
-                description: 'Every book packed with care.',
-                Icon: ShieldCheck,
-              },
-            ].map(({ title, description, Icon }) => (
-              <div
-                key={title}
-                className="flex items-start gap-3 sm:gap-3.5 lg:px-6 lg:first:pl-0 lg:last:pr-0"
+          <div className="flex overflow-x-auto no-scrollbar gap-3 pb-1 lg:grid lg:grid-cols-8 lg:gap-3 lg:overflow-visible">
+            {CATEGORY_TILES.map(({ label, searchTerm, Icon }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => handleCategoryClick(label, searchTerm)}
+                className="w-[116px] lg:w-auto h-[92px] sm:h-[96px] shrink-0 bg-white border border-[#E5E7EB] hover:border-[#064E3B] rounded-[10px] px-2 flex flex-col items-center justify-center gap-2 text-center transition-colors cursor-pointer"
               >
-                <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-full bg-[#F1F3F5] border border-[#E4E7EC] flex items-center justify-center shrink-0">
-                  <Icon className="h-5 w-5 text-[#1E3A8A]" strokeWidth={1.75} aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-[#1C2420] leading-snug">
-                    {title}
-                  </h3>
-                  <p className="mt-1 text-xs sm:text-sm text-[#525E57] leading-relaxed">
-                    {description}
-                  </p>
-                </div>
-              </div>
+                <Icon
+                  className="h-6 w-6 text-[#064E3B] stroke-[1.6]"
+                  aria-hidden="true"
+                />
+                <span className="text-[11.5px] font-medium text-[#1F2937] leading-tight whitespace-nowrap">
+                  {label}
+                </span>
+              </button>
             ))}
           </div>
         </div>
       </section>
 
-      {/* 5. NEW ARRIVALS PROMOTIONAL SECTION */}
-      {_storeConfig.showNewArrivals !== false && (
-        <section className="bg-[#FAF9F6] border-b border-[#E4DFD5] py-12 lg:py-14">
-          <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-            <div className="bg-[#F2EFE9] border border-[#E4DFD5] rounded-md px-6 py-8 sm:px-10 sm:py-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div>
-                <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#144536] mb-2">
-                  New Arrivals
-                </p>
-                <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
-                  Fresh Reads, New Knowledge
-                </h2>
-                <p className="mt-2 text-sm sm:text-base text-[#525E57] max-w-xl">
-                  Explore the latest additions to our collection.
-                </p>
-              </div>
+      {/* 5. NEW ARRIVALS BANNER */}
+      <section className="bg-white pt-2 pb-10">
+        <div className="mx-auto max-w-[1220px] px-4 sm:px-6">
+          <div className="relative rounded-[12px] overflow-hidden bg-[#064E3B] min-h-[175px] sm:min-h-[188px] flex items-center">
+            {/* Desktop Seamless Right Book Stack Photo (Preserves Full Stacked Books) */}
+            <div className="hidden sm:block pointer-events-none select-none absolute inset-y-0 right-0 w-[56%] lg:w-[46%] overflow-hidden">
+              <img
+                src="/images/hero/new-arrivals-banner.jpg"
+                alt="Stacked dark emerald and gold Islamic hardcover books"
+                className="h-full w-full object-cover object-bottom"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(90deg, #064E3B 0%, rgba(6, 78, 59, 0.84) 18%, rgba(6, 78, 59, 0) 42%)',
+                }}
+              />
+            </div>
+
+            <div className="relative z-10 p-6 sm:px-10 sm:py-8 max-w-[460px]">
+              <h2 className="text-[24px] sm:text-[28px] font-bold text-white leading-tight">
+                New Arrivals
+              </h2>
+              <p className="mt-1.5 text-[13px] text-[#E5E7EB] leading-relaxed">
+                Explore the latest additions to our Islamic book collection.
+              </p>
               <button
                 type="button"
-                onClick={() =>
-                  onNavigate('catalog', {
-                    filters: {
-                      language: 'All',
-                      category: 'All',
-                      categoryId: 'All',
-                      newArrivalsOnly: true,
-                    },
-                  })
-                }
-                className="h-11 px-6 bg-[#144536] text-white text-sm font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer shrink-0 self-start md:self-auto"
+                onClick={() => onNavigate('catalog', { filters: { newArrivalsOnly: true } })}
+                className="mt-4 h-9 px-4.5 rounded-[6px] bg-white hover:bg-[#F3F4F6] text-[#111827] text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <span>Explore New Arrivals</span>
-                <ArrowRight className="h-4 w-4" />
+                <span>Shop New Arrivals</span>
+                <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
-        </section>
-      )}
-
-      {/* 6. QURAN & TAFSIR COLLECTION ("Closer to the Quran") */}
-      <section className="bg-white border-b border-[#E4DFD5] py-14 lg:py-16">
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-          <div
-            className={`grid grid-cols-1 lg:grid-cols-12 gap-8 items-center ${!loading && quranBooks.length > 0 ? 'mb-10' : ''
-              }`}
-          >
-            <div className="lg:col-span-6">
-              <p className="font-arabic text-xl text-[#144536] mb-2" dir="rtl" lang="ar">
-                وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ
-              </p>
-              <h2 className="font-heading text-3xl sm:text-4xl font-bold text-[#1C2420] text-balance">
-                Closer to the Quran.
-              </h2>
-              <p className="mt-3 text-base text-[#525E57] leading-relaxed max-w-xl">
-                Explore translations and commentaries to reflect on its guidance every day.
-              </p>
-              <div className="mt-6">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onNavigate('catalog', {
-                      filters: {
-                        language: 'All',
-                        category: quranCategory?.name || 'Quran Tafseer',
-                        categoryId: quranCategory?.dbId || 'All',
-                      },
-                    })
-                  }
-                  className="h-11 px-5 bg-[#144536] text-white text-sm font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <span>Shop Quran Tafseer</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="lg:col-span-6">
-              <div className="aspect-[16/10] overflow-hidden rounded-md border border-[#E4DFD5] bg-[#EAE5DA]">
-                <img
-                  src={STORE_IMAGES.quranTafsir}
-                  alt="Leather-bound Quran edition resting on a walnut rehal book stand"
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-              </div>
-            </div>
-          </div>
-
-          {!loading && quranBooks.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {quranBooks.map((book) => (
-                <BookCard
-                  key={book.id}
-                  book={book}
-                  isWishlisted={wishlistIds.includes(book.id)}
-                  onToggleWishlist={onToggleWishlist}
-                  onAddToCart={onAddToCart}
-                  onSelectBook={(id) => onNavigate('book', { bookId: id })}
-                />
-              ))}
-            </div>
-          )}
         </div>
       </section>
 
-      {/* 7. CUSTOMER REVIEWS ("Words From Our Readers") */}
+      {/* 6. CUSTOMER REVIEWS ("Words From Our Readers") — Restored Original Implementation */}
       <section
         id="customer-reviews"
         ref={reviewsSectionRef}
@@ -960,40 +1037,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 8. FINAL CALL-TO-ACTION */}
-      <section className="bg-white border-b border-[#E4DFD5] py-14 lg:py-16">
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="font-heading text-3xl sm:text-4xl font-bold text-[#1C2420] text-balance">
-              Your Next Favourite Book Awaits.
-            </h2>
-            <p className="mt-3 text-base sm:text-[17px] text-[#525E57] leading-relaxed">
-              Explore meaningful reads and bring home the gift of knowledge.
-            </p>
-            <div className="mt-7">
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('catalog', {
-                    filters: {
-                      language: 'All',
-                      category: 'All',
-                      categoryId: 'All',
-                      newArrivalsOnly: false,
-                    },
-                  })
-                }
-                className="h-12 px-7 bg-[#144536] text-white text-sm font-semibold rounded-sm hover:bg-[#0E3328] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
-              >
-                <span>Shop Now</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 9. FAQ */}
+      {/* 7. FAQ — Restored Original Implementation */}
       <section className="mx-auto max-w-[960px] px-4 sm:px-6 lg:px-8 py-14 lg:py-16">
         <div className="text-center mb-8">
           <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#1C2420]">
@@ -1016,8 +1060,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {faq.question}
                   </span>
                   <ChevronDown
-                    className={`h-4 w-4 text-[#525E57] shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''
-                      }`}
+                    className={`h-4 w-4 text-[#525E57] shrink-0 transition-transform duration-200 ${
+                      isOpen ? 'rotate-180' : ''
+                    }`}
                   />
                 </button>
                 {isOpen && (
@@ -1028,52 +1073,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
             );
           })}
-        </div>
-      </section>
-
-      {/* 8. NEWSLETTER */}
-      <section className="bg-[#F2EFE9] border-t border-[#E4DFD5] py-14 lg:py-16">
-        <div className="mx-auto max-w-[960px] px-4 sm:px-6 lg:px-8">
-          <div className="bg-[#144536] text-white rounded-md p-6 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-8">
-            <div className="max-w-md">
-              <h2 className="font-heading text-2xl font-bold text-white">
-                Receive Book Updates &amp; Reading Lists
-              </h2>
-              <p className="mt-2.5 text-sm text-[#D6E3DD] leading-relaxed">
-                Updates when new translations, Urdu printings, and children&apos;s books arrive.
-              </p>
-            </div>
-
-            <div className="w-full md:max-w-sm">
-              {newsletterDone ? (
-                <div className="p-4 bg-[#0E3328] border border-[#2C6451] rounded-sm text-sm text-[#EAF2EE]">
-                  JazakAllahu Khayran! You are subscribed to Ilm Book Store updates.
-                </div>
-              ) : (
-                <form onSubmit={handleNewsletterSubmit} className="space-y-3">
-                  <label htmlFor="newsletter-email" className="sr-only">
-                    Email address
-                  </label>
-                  <input
-                    id="newsletter-email"
-                    type="email"
-                    required
-                    value={newsletterEmail}
-                    onChange={(e) => setNewsletterEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full h-11 px-3.5 bg-white text-[#1C2420] placeholder:text-[#6E7872] rounded-sm text-sm focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={newsletterBusy}
-                    className="w-full h-11 bg-[#D9BC7A] text-[#14251F] text-sm font-bold rounded-sm hover:bg-[#E4CC93] transition-colors cursor-pointer"
-                  >
-                    {newsletterBusy ? 'Subscribing...' : 'Subscribe to Updates'}
-                  </button>
-                </form>
-              )}
-            </div>
-          </div>
         </div>
       </section>
     </main>

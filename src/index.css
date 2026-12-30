@@ -3,18 +3,18 @@
 @layer base {
   :root {
     --font-heading: 'Lora', Georgia, serif;
-    --font-body: 'Nunito Sans', system-ui, -apple-system, sans-serif;
+    --font-body: 'Inter', system-ui, -apple-system, sans-serif;
     --font-arabic: 'Amiri', Georgia, serif;
     --font-urdu: 'Noto Nastaliq Urdu', 'Amiri', serif;
 
-    --color-canvas: #FAF9F6;
+    --color-canvas: #FFFFFF;
     --color-surface: #FFFFFF;
-    --color-surface-warm: #F2EFE9;
-    --color-border: #E4DFD5;
-    --color-ink: #1C2420;
-    --color-muted: #525E57;
-    --color-emerald: #144536;
-    --color-emerald-hover: #0E3328;
+    --color-surface-warm: #F5F1E8;
+    --color-border: #E5E7EB;
+    --color-ink: #111827;
+    --color-muted: #6B7280;
+    --color-emerald: #064E3B;
+    --color-emerald-hover: #053D2E;
     --color-brass: #9A742B;
   }
 

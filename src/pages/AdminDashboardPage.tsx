@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Award,
   BookOpen,
   Check,
   CheckCircle2,
@@ -31,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  addBestSellerForAdmin,
   deleteAdminReview,
   deleteBookForAdmin,
   deleteCategorySafelyForAdmin,
@@ -41,16 +43,20 @@ import {
   fetchAdminWishlists,
   fetchAllBooksForAdmin,
   fetchAllCategoriesForAdmin,
+  fetchBestSellersForAdmin,
   fetchHeroTrendingBooksForAdmin,
   patchBookFlagsForAdmin,
+  removeBestSellerForAdmin,
   saveBookForAdmin,
   saveCategoryForAdmin,
   saveHeroTrendingBooksForAdmin,
   saveStoreConfigInSupabase,
   updateAdminOrderStatus,
   updateAdminReview,
+  updateBestSellerForAdmin,
   uploadStoreImage,
 } from '../services/supabaseAdminService';
+import { BestSellersAdminSection } from '../components/BestSellersAdminSection';
 import { HeroTrendingAdminSection } from '../components/HeroTrendingAdminSection';
 import type {
   AdminCartRecord,
@@ -58,6 +64,7 @@ import type {
   AdminOrderRecord,
   AdminUser,
   AdminWishlistRecord,
+  BestSellerRecord,
   Book,
   Category,
   CustomerReview,
@@ -71,6 +78,7 @@ type AdminSection =
   | 'books'
   | 'categories'
   | 'new-arrivals'
+  | 'best-sellers'
   | 'hero-trending'
   | 'orders'
   | 'reviews'
@@ -165,6 +173,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     ([1, 2, 3, 4] as const).map((pos) => ({ position: pos, bookId: null, book: null })),
   );
   const [heroTableMissing, setHeroTableMissing] = useState(false);
+  const [bestSellers, setBestSellers] = useState<BestSellerRecord[]>([]);
+  const [bestSellersTableMissing, setBestSellersTableMissing] = useState(false);
   const [pendingNavSection, setPendingNavSection] = useState<AdminSection | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -218,17 +228,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const loadAllAdminData = useCallback(async () => {
     setLoading(true);
     try {
-      const [bookRows, categoryRows, orderRows, customerRows, wishlistRows, cartRows, reviewRows, heroResult] =
-        await Promise.all([
-          fetchAllBooksForAdmin(),
-          fetchAllCategoriesForAdmin(),
-          fetchAdminOrders(),
-          fetchAdminCustomers(),
-          fetchAdminWishlists(),
-          fetchAdminCarts(),
-          fetchAdminReviews(),
-          fetchHeroTrendingBooksForAdmin(),
-        ]);
+      const [
+        bookRows,
+        categoryRows,
+        orderRows,
+        customerRows,
+        wishlistRows,
+        cartRows,
+        reviewRows,
+        heroResult,
+        bestSellersResult,
+      ] = await Promise.all([
+        fetchAllBooksForAdmin(),
+        fetchAllCategoriesForAdmin(),
+        fetchAdminOrders(),
+        fetchAdminCustomers(),
+        fetchAdminWishlists(),
+        fetchAdminCarts(),
+        fetchAdminReviews(),
+        fetchHeroTrendingBooksForAdmin(),
+        fetchBestSellersForAdmin(),
+      ]);
 
       setBooks(bookRows);
       setCategories(categoryRows);
@@ -240,6 +260,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       setSavedHeroSlots(heroResult.slots);
       setHeroSlotsDraft(heroResult.slots);
       setHeroTableMissing(heroResult.tableMissing);
+      setBestSellers(bestSellersResult.items);
+      setBestSellersTableMissing(bestSellersResult.tableMissing);
     } catch (err) {
       notify(
         'error',
@@ -831,6 +853,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       badge: newArrivalBooks.length,
     },
     {
+      id: 'best-sellers',
+      label: 'Best Sellers',
+      icon: <Award size={17} />,
+      badge: bestSellers.length,
+    },
+    {
       id: 'hero-trending',
       label: 'Hero Trending Books',
       icon: <TrendingUp size={17} />,
@@ -895,6 +923,98 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       notify(
         'error',
         err instanceof Error ? err.message : 'Unable to save Hero Trending Books.',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const refreshBestSellersAndStorefront = async () => {
+    const refreshed = await fetchBestSellersForAdmin();
+    setBestSellers(refreshed.items);
+    setBestSellersTableMissing(refreshed.tableMissing);
+    await onStorefrontRefresh();
+  };
+
+  const handleAddBestSeller = async (input: {
+    bookId: string;
+    displayOrder: number;
+    isActive: boolean;
+  }) => {
+    setBusyAction('bs-add');
+    try {
+      await addBestSellerForAdmin(input);
+      await refreshBestSellersAndStorefront();
+      notify('success', 'Book added to Best Sellers.');
+    } catch (err) {
+      notify(
+        'error',
+        err instanceof Error ? err.message : 'Failed to add book to Best Sellers.',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleUpdateBestSeller = async (
+    id: string,
+    updates: Partial<{ is_active: boolean; display_order: number }>,
+  ) => {
+    setBusyAction(
+      typeof updates.is_active === 'boolean' && updates.display_order === undefined
+        ? `bs-toggle-${id}`
+        : `bs-update-${id}`,
+    );
+    try {
+      await updateBestSellerForAdmin(id, updates);
+      await refreshBestSellersAndStorefront();
+      notify('success', 'Best Seller updated.');
+    } catch (err) {
+      notify(
+        'error',
+        err instanceof Error ? err.message : 'Failed to update Best Seller.',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleReorderBestSeller = async (index: number, delta: -1 | 1) => {
+    const targetIdx = index + delta;
+    if (targetIdx < 0 || targetIdx >= bestSellers.length) return;
+    const current = bestSellers[index];
+    const swapTarget = bestSellers[targetIdx];
+    const currentOrder = current.displayOrder === swapTarget.displayOrder ? index + 1 : current.displayOrder;
+    const targetOrder = current.displayOrder === swapTarget.displayOrder ? targetIdx + 1 : swapTarget.displayOrder;
+
+    setBusyAction(`bs-reorder-${current.id}`);
+    try {
+      await Promise.all([
+        updateBestSellerForAdmin(current.id, { display_order: targetOrder }),
+        updateBestSellerForAdmin(swapTarget.id, { display_order: currentOrder }),
+      ]);
+      await refreshBestSellersAndStorefront();
+      notify('success', 'Best Sellers order updated.');
+    } catch (err) {
+      notify(
+        'error',
+        err instanceof Error ? err.message : 'Failed to reorder Best Sellers.',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRemoveBestSeller = async (id: string) => {
+    setBusyAction(`bs-remove-${id}`);
+    try {
+      await removeBestSellerForAdmin(id);
+      await refreshBestSellersAndStorefront();
+      notify('success', 'Book removed from Best Sellers (catalogue book kept intact).');
+    } catch (err) {
+      notify(
+        'error',
+        err instanceof Error ? err.message : 'Failed to remove Best Seller.',
       );
     } finally {
       setBusyAction(null);
@@ -1255,7 +1375,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
-              4b. HERO TRENDING BOOKS SECTION
+              4b. BEST SELLERS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'best-sellers' && (
+            <BestSellersAdminSection
+              books={books}
+              bestSellers={bestSellers}
+              tableMissing={bestSellersTableMissing}
+              busyAction={busyAction}
+              onAddBestSeller={handleAddBestSeller}
+              onUpdateBestSeller={handleUpdateBestSeller}
+              onReorderBestSeller={handleReorderBestSeller}
+              onRemoveBestSeller={handleRemoveBestSeller}
+              onEditUnderlyingBook={(book) => {
+                setActiveSection('books');
+                openEditBookForm(book);
+              }}
+              onCreateNewBook={() => {
+                setActiveSection('books');
+                openNewBookForm();
+              }}
+            />
+          )}
+
+          {/* ---------------------------------------------------------------
+              4c. HERO TRENDING BOOKS SECTION
              --------------------------------------------------------------- */}
           {activeSection === 'hero-trending' && (
             <HeroTrendingAdminSection
@@ -1838,7 +1982,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
-              4b. HERO TRENDING BOOKS SECTION
+              4b. BEST SELLERS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'best-sellers' && (
+            <BestSellersAdminSection
+              books={books}
+              bestSellers={bestSellers}
+              tableMissing={bestSellersTableMissing}
+              busyAction={busyAction}
+              onAddBestSeller={handleAddBestSeller}
+              onUpdateBestSeller={handleUpdateBestSeller}
+              onReorderBestSeller={handleReorderBestSeller}
+              onRemoveBestSeller={handleRemoveBestSeller}
+              onEditUnderlyingBook={(book) => {
+                setActiveSection('books');
+                openEditBookForm(book);
+              }}
+              onCreateNewBook={() => {
+                setActiveSection('books');
+                openNewBookForm();
+              }}
+            />
+          )}
+
+          {/* ---------------------------------------------------------------
+              4c. HERO TRENDING BOOKS SECTION
              --------------------------------------------------------------- */}
           {activeSection === 'hero-trending' && (
             <HeroTrendingAdminSection
@@ -2305,7 +2473,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
-              4b. HERO TRENDING BOOKS SECTION
+              4b. BEST SELLERS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'best-sellers' && (
+            <BestSellersAdminSection
+              books={books}
+              bestSellers={bestSellers}
+              tableMissing={bestSellersTableMissing}
+              busyAction={busyAction}
+              onAddBestSeller={handleAddBestSeller}
+              onUpdateBestSeller={handleUpdateBestSeller}
+              onReorderBestSeller={handleReorderBestSeller}
+              onRemoveBestSeller={handleRemoveBestSeller}
+              onEditUnderlyingBook={(book) => {
+                setActiveSection('books');
+                openEditBookForm(book);
+              }}
+              onCreateNewBook={() => {
+                setActiveSection('books');
+                openNewBookForm();
+              }}
+            />
+          )}
+
+          {/* ---------------------------------------------------------------
+              4c. HERO TRENDING BOOKS SECTION
              --------------------------------------------------------------- */}
           {activeSection === 'hero-trending' && (
             <HeroTrendingAdminSection
@@ -2575,7 +2767,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
-              4b. HERO TRENDING BOOKS SECTION
+              4b. BEST SELLERS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'best-sellers' && (
+            <BestSellersAdminSection
+              books={books}
+              bestSellers={bestSellers}
+              tableMissing={bestSellersTableMissing}
+              busyAction={busyAction}
+              onAddBestSeller={handleAddBestSeller}
+              onUpdateBestSeller={handleUpdateBestSeller}
+              onReorderBestSeller={handleReorderBestSeller}
+              onRemoveBestSeller={handleRemoveBestSeller}
+              onEditUnderlyingBook={(book) => {
+                setActiveSection('books');
+                openEditBookForm(book);
+              }}
+              onCreateNewBook={() => {
+                setActiveSection('books');
+                openNewBookForm();
+              }}
+            />
+          )}
+
+          {/* ---------------------------------------------------------------
+              4c. HERO TRENDING BOOKS SECTION
              --------------------------------------------------------------- */}
           {activeSection === 'hero-trending' && (
             <HeroTrendingAdminSection
@@ -2693,7 +2909,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
-              4b. HERO TRENDING BOOKS SECTION
+              4b. BEST SELLERS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'best-sellers' && (
+            <BestSellersAdminSection
+              books={books}
+              bestSellers={bestSellers}
+              tableMissing={bestSellersTableMissing}
+              busyAction={busyAction}
+              onAddBestSeller={handleAddBestSeller}
+              onUpdateBestSeller={handleUpdateBestSeller}
+              onReorderBestSeller={handleReorderBestSeller}
+              onRemoveBestSeller={handleRemoveBestSeller}
+              onEditUnderlyingBook={(book) => {
+                setActiveSection('books');
+                openEditBookForm(book);
+              }}
+              onCreateNewBook={() => {
+                setActiveSection('books');
+                openNewBookForm();
+              }}
+            />
+          )}
+
+          {/* ---------------------------------------------------------------
+              4c. HERO TRENDING BOOKS SECTION
              --------------------------------------------------------------- */}
           {activeSection === 'hero-trending' && (
             <HeroTrendingAdminSection
@@ -2810,7 +3050,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
-              4b. HERO TRENDING BOOKS SECTION
+              4b. BEST SELLERS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'best-sellers' && (
+            <BestSellersAdminSection
+              books={books}
+              bestSellers={bestSellers}
+              tableMissing={bestSellersTableMissing}
+              busyAction={busyAction}
+              onAddBestSeller={handleAddBestSeller}
+              onUpdateBestSeller={handleUpdateBestSeller}
+              onReorderBestSeller={handleReorderBestSeller}
+              onRemoveBestSeller={handleRemoveBestSeller}
+              onEditUnderlyingBook={(book) => {
+                setActiveSection('books');
+                openEditBookForm(book);
+              }}
+              onCreateNewBook={() => {
+                setActiveSection('books');
+                openNewBookForm();
+              }}
+            />
+          )}
+
+          {/* ---------------------------------------------------------------
+              4c. HERO TRENDING BOOKS SECTION
              --------------------------------------------------------------- */}
           {activeSection === 'hero-trending' && (
             <HeroTrendingAdminSection
@@ -3406,7 +3670,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* ---------------------------------------------------------------
-              4b. HERO TRENDING BOOKS SECTION
+              4b. BEST SELLERS SECTION
+             --------------------------------------------------------------- */}
+          {activeSection === 'best-sellers' && (
+            <BestSellersAdminSection
+              books={books}
+              bestSellers={bestSellers}
+              tableMissing={bestSellersTableMissing}
+              busyAction={busyAction}
+              onAddBestSeller={handleAddBestSeller}
+              onUpdateBestSeller={handleUpdateBestSeller}
+              onReorderBestSeller={handleReorderBestSeller}
+              onRemoveBestSeller={handleRemoveBestSeller}
+              onEditUnderlyingBook={(book) => {
+                setActiveSection('books');
+                openEditBookForm(book);
+              }}
+              onCreateNewBook={() => {
+                setActiveSection('books');
+                openNewBookForm();
+              }}
+            />
+          )}
+
+          {/* ---------------------------------------------------------------
+              4c. HERO TRENDING BOOKS SECTION
              --------------------------------------------------------------- */}
           {activeSection === 'hero-trending' && (
             <HeroTrendingAdminSection

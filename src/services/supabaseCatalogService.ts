@@ -1,6 +1,13 @@
 import { STORE_IMAGES } from '../data/catalog';
 import { supabase } from '../lib/supabase';
-import type { Book, Category, CustomerReview, HeroTrendingSlot, StoreConfig } from '../types';
+import type {
+  BestSellerRecord,
+  Book,
+  Category,
+  CustomerReview,
+  HeroTrendingSlot,
+  StoreConfig,
+} from '../types';
 
 export interface StoreCategoryItem {
   id: string;
@@ -447,4 +454,50 @@ export async function fetchHeroTrendingBooksFromSupabase(): Promise<HeroTrending
         book: null,
       },
   );
+}
+
+export async function fetchActiveBestSellersFromSupabase(): Promise<BestSellerRecord[]> {
+  const { data, error } = await supabase
+    .from('best_sellers')
+    .select(
+      'id, book_id, is_active, display_order, created_at, updated_at, books(id, title, slug, author, publisher, language, category_id, price, sale_price, stock, isbn, description, is_active, image_url, created_at, categories(id, name, slug, is_active))',
+    )
+    .eq('is_active', true)
+    .order('display_order', { ascending: true })
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    // Gracefully return empty if migration 008 hasn't been executed yet
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      return [];
+    }
+    throw new Error(`Failed to load Best Sellers: ${error.message}`);
+  }
+
+  const results: BestSellerRecord[] = [];
+  for (const row of data ?? []) {
+    const rawRel = row.books as unknown;
+    const rawBook = Array.isArray(rawRel) ? rawRel[0] : rawRel;
+    if (!rawBook || typeof rawBook !== 'object') continue;
+    const bookRow = rawBook as SupabaseBookRow;
+    if (bookRow.is_active === false) continue;
+    const joinedCat = extractJoinedCategory(bookRow.categories);
+    if (joinedCat && joinedCat.is_active === false) continue;
+
+    const mapped = mapBookRow(bookRow);
+    results.push({
+      id: String(row.id),
+      bookId: String(row.book_id),
+      isActive: row.is_active !== false,
+      displayOrder: Math.max(0, Number(row.display_order ?? 0)),
+      createdAt: String(row.created_at || ''),
+      updatedAt: String(row.updated_at || ''),
+      book: {
+        ...mapped,
+        isBestseller: true,
+      },
+    });
+  }
+
+  return results;
 }

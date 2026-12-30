@@ -10,6 +10,7 @@ import {
 } from './lib/firebase';
 import { supabase } from './lib/supabase';
 import {
+  fetchActiveBestSellersFromSupabase,
   fetchActiveBookByIdFromSupabase,
   fetchActiveBooksFromSupabase,
   fetchActiveCategoriesFromSupabase,
@@ -54,6 +55,7 @@ import {
 import type {
   AdminUser,
   AppPage,
+  BestSellerRecord,
   Book,
   CartItem,
   CatalogFilters,
@@ -74,6 +76,7 @@ import { CartDrawer } from './components/CartDrawer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
+import { BestSellersPage } from './pages/BestSellersPage';
 import { BookDetailPage } from './pages/BookDetailPage';
 import {
   AuthorsPage,
@@ -120,6 +123,7 @@ function readJsonStorage<T>(key: string, fallback: T): T {
 const PATH_TO_PAGE: Record<string, AppPage> = {
   '/': 'home',
   '/catalog': 'catalog',
+  '/best-sellers': 'best-sellers',
   '/book': 'book',
   '/publishers': 'publishers',
   '/authors': 'authors',
@@ -154,6 +158,9 @@ export default function App() {
   const [customerReviews, setCustomerReviews] = useState<CustomerReview[]>([]);
   const [heroTrendingSlots, setHeroTrendingSlots] = useState<HeroTrendingSlot[]>([]);
   const [heroTrendingLoading, setHeroTrendingLoading] = useState<boolean>(true);
+  const [bestSellers, setBestSellers] = useState<BestSellerRecord[]>([]);
+  const [bestSellersLoading, setBestSellersLoading] = useState<boolean>(true);
+  const [bestSellersError, setBestSellersError] = useState<string | null>(null);
   const [reviewFormSignal, setReviewFormSignal] = useState(0);
   const [showAnnouncement, setShowAnnouncement] = useState(true);
   const [storeConfig, setStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
@@ -295,6 +302,23 @@ export default function App() {
     }
   }, []);
 
+  const loadSupabaseBestSellers = useCallback(async () => {
+    setBestSellersLoading(true);
+    setBestSellersError(null);
+    try {
+      const rows = await fetchActiveBestSellersFromSupabase();
+      setBestSellers(rows);
+    } catch (err) {
+      console.error('Supabase best sellers load failed:', err);
+      setBestSellersError(
+        err instanceof Error ? err.message : 'Unable to load Best Sellers.',
+      );
+      setBestSellers([]);
+    } finally {
+      setBestSellersLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -302,6 +326,7 @@ export default function App() {
         loadSupabaseStoreConfig(),
         loadSupabaseCustomerReviews(),
         loadSupabaseHeroTrendingBooks(),
+        loadSupabaseBestSellers(),
       ]);
       const cloudReviews = await fetchReviewsFromCloud();
       if (!active) return;
@@ -310,7 +335,12 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [loadSupabaseCustomerReviews, loadSupabaseHeroTrendingBooks, loadSupabaseStoreConfig]);
+  }, [
+    loadSupabaseBestSellers,
+    loadSupabaseCustomerReviews,
+    loadSupabaseHeroTrendingBooks,
+    loadSupabaseStoreConfig,
+  ]);
 
   // Persist guest cart in localStorage
   useEffect(() => {
@@ -887,6 +917,7 @@ export default function App() {
               loadSupabaseStoreConfig(),
               loadSupabaseCustomerReviews(),
               loadSupabaseHeroTrendingBooks(),
+              loadSupabaseBestSellers(),
             ]);
           }}
           onSignOut={async () => {
@@ -958,6 +989,19 @@ export default function App() {
               wishlistIds={wishlistIds}
               onUpdateFilters={(next) => setFilters((prev) => ({ ...prev, ...next }))}
               onResetFilters={() => setFilters(DEFAULT_FILTERS)}
+              onToggleWishlist={handleToggleWishlist}
+              onAddToCart={handleAddToCart}
+              onNavigate={handleNavigate}
+            />
+          )}
+
+          {activePage === 'best-sellers' && (
+            <BestSellersPage
+              bestSellers={bestSellers}
+              wishlistIds={wishlistIds}
+              loading={bestSellersLoading}
+              error={bestSellersError}
+              onRetry={() => void loadSupabaseBestSellers()}
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
               onNavigate={handleNavigate}

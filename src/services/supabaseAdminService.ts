@@ -4,6 +4,7 @@ import type {
   AdminCustomerSummary,
   AdminOrderRecord,
   AdminWishlistRecord,
+  BestSellerRecord,
   Book,
   Category,
   CustomerReview,
@@ -673,5 +674,100 @@ export async function saveHeroTrendingBooksForAdmin(
       );
     }
     throw new Error(`Failed to save Hero Trending Books: ${error.message}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Admin Best Sellers Management
+// ---------------------------------------------------------------------------
+
+export async function fetchBestSellersForAdmin(): Promise<{
+  items: BestSellerRecord[];
+  tableMissing: boolean;
+}> {
+  const { data, error } = await supabase
+    .from('best_sellers')
+    .select(
+      'id, book_id, is_active, display_order, created_at, updated_at, books(id, title, slug, author, publisher, language, category_id, price, sale_price, stock, isbn, description, is_active, is_featured, is_new_arrival, new_arrival_order, image_url, created_at, categories(id, name, slug, is_active))',
+    )
+    .order('display_order', { ascending: true })
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      return { items: [], tableMissing: true };
+    }
+    throw new Error(`Failed to load Best Sellers: ${error.message}`);
+  }
+
+  const items: BestSellerRecord[] = [];
+  for (const row of data ?? []) {
+    const rawRel = row.books as unknown;
+    const rawBook = Array.isArray(rawRel) ? rawRel[0] : rawRel;
+    if (!rawBook || typeof rawBook !== 'object') continue;
+    const mappedBook = mapAdminBookRow(rawBook as Record<string, unknown>);
+    items.push({
+      id: String(row.id),
+      bookId: String(row.book_id),
+      isActive: row.is_active !== false,
+      displayOrder: Math.max(0, Number(row.display_order ?? 0)),
+      createdAt: String(row.created_at || ''),
+      updatedAt: String(row.updated_at || ''),
+      book: {
+        ...mappedBook,
+        isBestseller: true,
+      },
+    });
+  }
+
+  return { items, tableMissing: false };
+}
+
+export async function addBestSellerForAdmin(input: {
+  bookId: string;
+  displayOrder: number;
+  isActive?: boolean;
+}): Promise<void> {
+  const { error } = await supabase.from('best_sellers').insert({
+    book_id: input.bookId,
+    display_order: Math.max(0, Math.floor(Number(input.displayOrder || 0))),
+    is_active: input.isActive !== false,
+  });
+
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      throw new Error(
+        'Database setup required: run supabase/migrations/008_best_sellers_table.sql in Supabase SQL Editor first.',
+      );
+    }
+    if (error.code === '23505') {
+      throw new Error('This book is already in Best Sellers.');
+    }
+    throw new Error(`Failed to add Best Seller: ${error.message}`);
+  }
+}
+
+export async function updateBestSellerForAdmin(
+  id: string,
+  updates: Partial<{ is_active: boolean; display_order: number }>,
+): Promise<void> {
+  const payload: Record<string, unknown> = {};
+  if (typeof updates.is_active === 'boolean') {
+    payload.is_active = updates.is_active;
+  }
+  if (typeof updates.display_order === 'number') {
+    payload.display_order = Math.max(0, Math.floor(updates.display_order));
+  }
+
+  const { error } = await supabase.from('best_sellers').update(payload).eq('id', id);
+  if (error) {
+    throw new Error(`Failed to update Best Seller: ${error.message}`);
+  }
+}
+
+export async function removeBestSellerForAdmin(id: string): Promise<void> {
+  const { error } = await supabase.from('best_sellers').delete().eq('id', id);
+  if (error) {
+    throw new Error(`Failed to remove Best Seller: ${error.message}`);
   }
 }

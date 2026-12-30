@@ -227,12 +227,18 @@ export interface CatalogFilters {
   language: string;
   category: string;
   categoryId?: string;
+  categories?: string[];
   publisher: string;
+  publishers?: string[];
   author: string;
   newArrivalsOnly: boolean;
   bestsellersOnly: boolean;
   inStockOnly: boolean;
-  sortBy: 'featured' | 'price-asc' | 'price-desc' | 'rating' | 'newest';
+  availability?: 'all' | 'in-stock' | 'out-of-stock';
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  minDiscount?: number | null;
+  sortBy: 'featured' | 'popularity' | 'price-asc' | 'price-desc' | 'rating' | 'newest';
 }
 
 export interface AdminUser {

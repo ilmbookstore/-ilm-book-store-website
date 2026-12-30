@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Heart, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
+import { Check, Heart, ShoppingCart } from 'lucide-react';
 import type { Book } from '../types';
 import { BookCoverArt } from './BookCoverArt';
 
@@ -9,6 +9,7 @@ interface BookCardProps {
   onToggleWishlist: (bookId: string) => void;
   onAddToCart: (book: Book, quantity: number) => void;
   onSelectBook: (bookId: string) => void;
+  layout?: 'grid' | 'list';
 }
 
 export const BookCard: React.FC<BookCardProps> = ({
@@ -17,12 +18,12 @@ export const BookCard: React.FC<BookCardProps> = ({
   onToggleWishlist,
   onAddToCart,
   onSelectBook,
+  layout = 'grid',
 }) => {
-  const [qty, setQty] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
 
   const discountPercent =
-    book.originalPrice > book.price
+    book.originalPrice > book.price && book.price > 0
       ? Math.round(((book.originalPrice - book.price) / book.originalPrice) * 100)
       : 0;
 
@@ -33,185 +34,300 @@ export const BookCard: React.FC<BookCardProps> = ({
   const handleAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!canOrder) return;
-    onAddToCart(book, qty);
+    onAddToCart(book, 1);
     setJustAdded(true);
-    setTimeout(() => setJustAdded(false), 1200);
+    window.setTimeout(() => setJustAdded(false), 1200);
   };
 
-  return (
-    <article className="group flex flex-col bg-white border border-[#E4DFD5] rounded-md transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-14px_rgba(20,69,54,0.18)]">
-      {/* Cover Area */}
-      <div
-        onClick={() => onSelectBook(book.id)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onSelectBook(book.id);
-          }
-        }}
-        className="relative cursor-pointer bg-[#F5F2EB] px-7 pt-6 pb-5 flex items-center justify-center border-b border-[#ECE7DD]"
-      >
-        {/* Single subtle discount or stock label */}
-        {discountPercent > 0 && (
-          <span className="absolute top-3 left-3 text-[11px] font-semibold tracking-wide text-[#144536] bg-white/95 border border-[#DCD6C9] px-2 py-0.5 rounded-sm tabular-nums">
-            Save {discountPercent}%
-          </span>
-        )}
+  const handleCoverKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelectBook(book.id);
+    }
+  };
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleWishlist(book.id);
-          }}
-          aria-label={isWishlisted ? `Remove ${book.title} from wishlist` : `Save ${book.title} to wishlist`}
-          className="absolute top-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 border border-[#E4DFD5] text-[#525E57] hover:text-[#144536] hover:border-[#144536] transition-colors focus-visible:outline-2 focus-visible:outline-[#144536]"
+  if (layout === 'list') {
+    return (
+      <article className="group bg-white border border-[#E5E7EB] rounded-[10px] p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-sm transition-shadow flex flex-col sm:flex-row gap-4">
+        {/* Book Cover Thumbnail */}
+        <div
+          onClick={() => onSelectBook(book.id)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={handleCoverKeyDown}
+          className="relative shrink-0 w-full sm:w-[136px] h-[176px] sm:h-[182px] bg-[#F8F8F5] rounded-[6px] flex items-center justify-center p-2.5 cursor-pointer"
         >
-          <Heart
-            className={`h-4 w-4 ${isWishlisted ? 'fill-[#9A2E2E] text-[#9A2E2E]' : ''}`}
-          />
-        </button>
-
-        <div className="w-36 sm:w-40 transition-transform duration-200 group-hover:scale-[1.02]">
-          <BookCoverArt book={book} size="md" />
-        </div>
-      </div>
-
-      {/* Product Metadata & Actions */}
-      <div className="flex flex-1 flex-col p-4 sm:p-5">
-        {/* Quiet unboxed metadata line */}
-        <div className="flex items-center gap-1.5 text-xs text-[#525E57] mb-1.5 truncate">
-          <span className="truncate">{book.category}</span>
-          <span aria-hidden="true">·</span>
-          <span>{book.language}</span>
-          {book.binding && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{book.binding}</span>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleWishlist(book.id);
+            }}
+            aria-label={
+              isWishlisted
+                ? `Remove ${book.title} from wishlist`
+                : `Save ${book.title} to wishlist`
+            }
+            className="sm:hidden absolute top-2 right-2 z-10 p-1.5 rounded-full bg-white/90 text-[#4B5563] hover:text-[#064E3B] cursor-pointer"
+          >
+            <Heart
+              className={`h-4 w-4 ${isWishlisted ? 'fill-[#064E3B] text-[#064E3B]' : ''}`}
+            />
+          </button>
+          <div className="h-full shrink-0 transition-transform duration-200 group-hover:scale-[1.02]">
+            <BookCoverArt book={book} size="md" className="h-full" />
+          </div>
         </div>
 
-        {/* Title (Urdu Nastaliq if Urdu title present) */}
+        {/* Center Info & Right Actions */}
+        <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[#6B7280] mb-1">
+                <span>{book.category}</span>
+                {book.publisher && (
+                  <>
+                    <span aria-hidden="true">&middot;</span>
+                    <span>{book.publisher}</span>
+                  </>
+                )}
+                {book.language && (
+                  <>
+                    <span aria-hidden="true">&middot;</span>
+                    <span>{book.language}</span>
+                  </>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onSelectBook(book.id)}
+                className="text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064E3B] rounded-sm"
+              >
+                {book.urduTitle && (
+                  <p
+                    className="font-urdu text-base text-[#064E3B] leading-loose text-right mb-0.5"
+                    dir="rtl"
+                    lang="ur"
+                  >
+                    {book.urduTitle}
+                  </p>
+                )}
+                <h3 className="text-[15px] sm:text-[16px] font-bold text-[#111827] leading-snug group-hover:text-[#064E3B] transition-colors">
+                  {book.title}
+                </h3>
+              </button>
+
+              <p className="text-[12.5px] text-[#6B7280] mt-0.5">{book.author}</p>
+
+              {book.description && (
+                <p className="mt-2 text-[12.5px] text-[#4B5563] line-clamp-2 leading-relaxed max-w-2xl">
+                  {book.description}
+                </p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleWishlist(book.id);
+              }}
+              aria-label={
+                isWishlisted
+                  ? `Remove ${book.title} from wishlist`
+                  : `Save ${book.title} to wishlist`
+              }
+              className="hidden sm:inline-flex shrink-0 p-1.5 rounded-full border border-[#E5E7EB] bg-white text-[#4B5563] hover:text-[#064E3B] hover:border-[#064E3B] transition-colors cursor-pointer"
+            >
+              <Heart
+                className={`h-4 w-4 ${isWishlisted ? 'fill-[#064E3B] text-[#064E3B]' : ''}`}
+              />
+            </button>
+          </div>
+
+          <div className="pt-2.5 border-t border-[#F3F4F6] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 flex-wrap tabular-nums">
+              {hasPrice ? (
+                <>
+                  <span className="text-[16px] font-bold text-[#064E3B]">
+                    ₹{book.price.toLocaleString('en-IN')}
+                  </span>
+                  {book.originalPrice > book.price && (
+                    <span className="text-[12px] text-[#9CA3AF] line-through">
+                      ₹{book.originalPrice.toLocaleString('en-IN')}
+                    </span>
+                  )}
+                  {discountPercent > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-[4px] bg-[#FEF3C7] text-[#92400E] text-[10.5px] font-bold leading-none">
+                      {discountPercent}% OFF
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-[12px] font-semibold text-[#6B7280]">
+                  Price pending
+                </span>
+              )}
+              <span
+                className={`text-[11px] font-medium ml-1 ${
+                  !hasPrice
+                    ? 'text-[#92400E]'
+                    : inStock
+                      ? 'text-[#064E3B]'
+                      : 'text-[#991B1B]'
+                }`}
+              >
+                &middot; {inStock ? (book.stock <= 5 ? `Only ${book.stock} left` : 'In Stock') : 'Out of Stock'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleAdd}
+              disabled={!canOrder}
+              className={`h-[36px] px-4 rounded-[6px] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                !canOrder
+                  ? 'bg-[#F3F4F6] border border-[#E5E7EB] text-[#9CA3AF] cursor-not-allowed'
+                  : justAdded
+                    ? 'bg-[#064E3B] border border-[#064E3B] text-white cursor-pointer'
+                    : 'bg-[#EAF4EE] hover:bg-[#D7EBE0] border border-[#D4E6DC] text-[#064E3B] cursor-pointer'
+              }`}
+            >
+              {justAdded ? (
+                <Check className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <ShoppingCart className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span>
+                {!hasPrice
+                  ? 'Price Pending'
+                  : !inStock
+                    ? 'Out of Stock'
+                    : justAdded
+                      ? 'Added'
+                      : 'Add to Cart'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <article className="group bg-white border border-[#E5E7EB] rounded-[10px] p-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-sm transition-shadow flex flex-col justify-between">
+      <div>
+        {/* Centered Cover Box */}
+        <div
+          onClick={() => onSelectBook(book.id)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={handleCoverKeyDown}
+          className="relative bg-[#F8F8F5] rounded-[6px] h-[176px] sm:h-[188px] flex items-center justify-center p-3 mb-2.5 cursor-pointer"
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleWishlist(book.id);
+            }}
+            aria-label={
+              isWishlisted
+                ? `Remove ${book.title} from wishlist`
+                : `Save ${book.title} to wishlist`
+            }
+            className="absolute top-2 right-2 z-10 p-1.5 rounded-full bg-white/85 hover:bg-white text-[#4B5563] hover:text-[#064E3B] transition-colors cursor-pointer"
+          >
+            <Heart
+              className={`h-4 w-4 ${isWishlisted ? 'fill-[#064E3B] text-[#064E3B]' : ''}`}
+            />
+          </button>
+
+          <div className="h-full shrink-0 transition-transform duration-200 group-hover:scale-[1.02]">
+            <BookCoverArt book={book} size="md" className="h-full" />
+          </div>
+        </div>
+
+        {/* Title & Author */}
         <button
           type="button"
           onClick={() => onSelectBook(book.id)}
-          className="text-left focus-visible:outline-2 focus-visible:outline-[#144536] rounded-sm"
+          className="text-left w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064E3B] rounded-sm"
         >
           {book.urduTitle && (
             <p
-              className="font-urdu text-base text-[#144536] leading-loose text-right mb-0.5"
+              className="font-urdu text-sm text-[#064E3B] leading-loose text-right mb-0.5"
               dir="rtl"
               lang="ur"
             >
               {book.urduTitle}
             </p>
           )}
-          <h3 className="font-body text-[15px] font-semibold text-[#1C2420] leading-snug line-clamp-2 group-hover:text-[#144536] transition-colors">
+          <h3 className="text-[13.5px] font-bold text-[#111827] leading-snug line-clamp-2 group-hover:text-[#064E3B] transition-colors">
             {book.title}
           </h3>
         </button>
 
-        <p className="mt-1 text-xs text-[#525E57] line-clamp-1">{book.author}</p>
+        <p className="text-[11.5px] text-[#6B7280] mt-0.5 line-clamp-1">
+          {book.author}
+        </p>
+      </div>
 
-        {/* Rating & Stock Line */}
-        <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
-          {(book.ratingCount ?? 0) > 0 && (book.ratingAvg ?? 0) > 0 ? (
-            <div className="flex items-center gap-1 text-[#1C2420] tabular-nums">
-              <Star className="h-3.5 w-3.5 fill-[#B68D40] text-[#B68D40]" />
-              <span className="font-semibold">{book.ratingAvg!.toFixed(1)}</span>
-              <span className="text-[#525E57]">({book.ratingCount})</span>
-            </div>
-          ) : (
-            <span className="text-[#525E57] truncate">{book.publisher}</span>
-          )}
-          <span
-            className={`font-medium shrink-0 ${
-              !hasPrice ? 'text-[#8E6A1C]' : inStock ? 'text-[#144536]' : 'text-[#8C2D2D]'
-            }`}
-          >
-            {!hasPrice
-              ? 'Pending update'
-              : inStock
-              ? book.stock <= 5
-                ? `Only ${book.stock} left`
-                : 'In stock'
-              : 'Out of stock'}
-          </span>
-        </div>
-
-        {/* Price Row */}
-        <div className="mt-3 pt-3 border-t border-[#F0ECE3] flex items-baseline gap-2 tabular-nums">
+      <div>
+        {/* Price & Discount Badge Row */}
+        <div className="mt-2.5 flex items-center gap-1.5 flex-wrap tabular-nums">
           {hasPrice ? (
             <>
-              <span className="text-lg font-bold text-[#1C2420]">
+              <span className="text-[15px] font-bold text-[#064E3B]">
                 ₹{book.price.toLocaleString('en-IN')}
               </span>
               {book.originalPrice > book.price && (
-                <span className="text-xs text-[#6E7872] line-through">
+                <span className="text-[11.5px] text-[#9CA3AF] line-through">
                   ₹{book.originalPrice.toLocaleString('en-IN')}
+                </span>
+              )}
+              {discountPercent > 0 && (
+                <span className="px-1.5 py-0.5 rounded-[4px] bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold leading-none">
+                  {discountPercent}% OFF
                 </span>
               )}
             </>
           ) : (
-            <span className="text-xs font-semibold text-[#525E57]">
-              Price pending admin completion
+            <span className="text-[11.5px] font-semibold text-[#6B7280]">
+              Price pending
             </span>
           )}
         </div>
 
-        {/* Quantity + Add to Cart */}
-        <div className="mt-3.5 flex items-center gap-2">
-          <div className="flex items-center border border-[#D8D1C4] rounded-sm bg-[#FAF9F6] h-10">
-            <button
-              type="button"
-              onClick={() => setQty((prev) => Math.max(1, prev - 1))}
-              aria-label="Decrease quantity"
-              disabled={!canOrder || qty <= 1}
-              className="px-2 h-full text-[#525E57] hover:text-[#1C2420] disabled:opacity-40"
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </button>
-            <span className="w-7 text-center text-xs font-semibold tabular-nums text-[#1C2420]">
-              {qty}
-            </span>
-            <button
-              type="button"
-              onClick={() => setQty((prev) => Math.min(Math.max(1, book.stock), prev + 1))}
-              aria-label="Increase quantity"
-              disabled={!canOrder || qty >= book.stock}
-              className="px-2 h-full text-[#525E57] hover:text-[#1C2420] disabled:opacity-40"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleAdd}
-            disabled={!canOrder}
-            className={`flex-1 h-10 px-3 rounded-sm text-xs font-semibold tracking-wide flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              !canOrder
-                ? 'bg-[#E5E0D8] text-[#6E7872] cursor-not-allowed'
+        {/* Light Green Add to Cart Button */}
+        <button
+          type="button"
+          onClick={handleAdd}
+          disabled={!canOrder}
+          className={`mt-2.5 w-full h-[36px] rounded-[6px] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+            !canOrder
+              ? 'bg-[#F3F4F6] border border-[#E5E7EB] text-[#9CA3AF] cursor-not-allowed'
+              : justAdded
+                ? 'bg-[#064E3B] border border-[#064E3B] text-white cursor-pointer'
+                : 'bg-[#EAF4EE] hover:bg-[#D7EBE0] border border-[#D4E6DC] text-[#064E3B] cursor-pointer'
+          }`}
+        >
+          {justAdded ? (
+            <Check className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <ShoppingCart className="h-3.5 w-3.5 shrink-0" />
+          )}
+          <span>
+            {!hasPrice
+              ? 'Price Pending'
+              : !inStock
+                ? 'Out of Stock'
                 : justAdded
-                  ? 'bg-[#0E3328] text-white'
-                  : 'bg-[#144536] text-white hover:bg-[#0E3328]'
-            }`}
-          >
-            <ShoppingBag className="h-3.5 w-3.5" />
-            <span>
-              {!hasPrice
-                ? 'Price Pending'
-                : !inStock
-                ? 'Unavailable'
-                : justAdded
-                ? 'Added'
-                : 'Add to Cart'}
-            </span>
-          </button>
-        </div>
+                  ? 'Added'
+                  : 'Add to Cart'}
+          </span>
+        </button>
       </div>
     </article>
   );

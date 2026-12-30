@@ -96,12 +96,18 @@ const DEFAULT_FILTERS: CatalogFilters = {
   language: 'All',
   category: 'All',
   categoryId: 'All',
+  categories: [],
   publisher: 'All',
+  publishers: [],
   author: 'All',
   newArrivalsOnly: false,
   bestsellersOnly: false,
   inStockOnly: false,
-  sortBy: 'featured',
+  availability: 'all',
+  minPrice: null,
+  maxPrice: null,
+  minDiscount: null,
+  sortBy: 'popularity',
 };
 
 const STORAGE_KEYS = {
@@ -187,6 +193,7 @@ export default function App() {
   const [activePage, setActivePage] = useState<AppPage>(() =>
     getPageFromPath(window.location.pathname),
   );
+  const [catalogNavVersion, setCatalogNavVersion] = useState(0);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS);
@@ -509,6 +516,9 @@ export default function App() {
         return;
       }
       setActivePage(page);
+      if (page === 'catalog' || page === 'best-sellers') {
+        setCatalogNavVersion((prev) => prev + 1);
+      }
       const nextPath = getPathForPage(page);
       if (window.location.pathname !== nextPath) {
         window.history.pushState(null, '', nextPath);
@@ -992,12 +1002,14 @@ export default function App() {
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
               onNavigate={handleNavigate}
+              navigationKey={catalogNavVersion}
             />
           )}
 
           {activePage === 'best-sellers' && (
             <BestSellersPage
               bestSellers={bestSellers}
+              categories={categories}
               wishlistIds={wishlistIds}
               loading={bestSellersLoading}
               error={bestSellersError}
@@ -1005,6 +1017,7 @@ export default function App() {
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
               onNavigate={handleNavigate}
+              navigationKey={catalogNavVersion}
             />
           )}
 

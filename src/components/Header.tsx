@@ -145,9 +145,9 @@ export const Header: React.FC<HeaderProps> = ({
       )}
 
       {/* Main Compact Navigation Bar (Aligned to 1220px container) */}
-      <div className="mx-auto max-w-[1220px] px-4 sm:px-6 h-14 sm:h-[62px] flex items-center gap-3 lg:gap-6">
+      <div className="mx-auto max-w-[1220px] px-3 sm:px-6 h-14 sm:h-[62px] flex items-center gap-2 sm:gap-3 lg:gap-6">
         {/* Left: Mobile Menu Button + Logo & Brand Name */}
-        <div className="flex items-center gap-2 min-w-0 shrink-0 mr-auto lg:mr-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 mr-auto lg:mr-0 lg:shrink-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -161,7 +161,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={handleLogoClick}
-            className="flex items-center gap-2 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064E3B] rounded-sm"
+            className="flex items-center gap-1.5 sm:gap-2 min-w-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064E3B] rounded-sm"
           >
             <svg
               width="28"
@@ -169,7 +169,7 @@ export const Header: React.FC<HeaderProps> = ({
               viewBox="0 0 32 32"
               fill="none"
               aria-hidden="true"
-              className="w-7 h-7 shrink-0"
+              className="w-6 h-6 sm:w-7 sm:h-7 shrink-0"
             >
               <rect width="32" height="32" rx="6" fill="#064E3B" />
               <path
@@ -185,7 +185,7 @@ export const Header: React.FC<HeaderProps> = ({
               />
               <line x1="16" y1="15.6" x2="16" y2="22.5" stroke="#FFFFFF" strokeWidth="1.2" />
             </svg>
-            <span className="text-[16px] sm:text-[17px] font-bold tracking-tight text-[#111827] whitespace-nowrap">
+            <span className="text-[14.5px] sm:text-[17px] font-bold tracking-tight text-[#111827] whitespace-nowrap truncate">
               ILM Book Store
             </span>
           </button>
@@ -313,7 +313,7 @@ export const Header: React.FC<HeaderProps> = ({
         </nav>
 
         {/* Right: Search Input Pill + Account + Wishlist + Cart */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
           {/* Desktop/Tablet Inline Search Pill */}
           <div className="relative hidden md:block">
             <form onSubmit={handleSearchSubmit} className="relative flex items-center">
@@ -378,9 +378,9 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => setMobileSearchOpen((prev) => !prev)}
             aria-label="Search books"
-            className="md:hidden flex h-9 w-9 items-center justify-center rounded-full text-[#374151] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
+            className="md:hidden flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full text-[#374151] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
           >
-            <Search className="h-[18px] w-[18px]" />
+            <Search className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" />
           </button>
 
           {/* Account Icon */}
@@ -389,13 +389,13 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => onNavigate(isAdmin ? 'admin' : 'account')}
             aria-label="Account and orders"
             title={userEmail ? `Signed in as ${userEmail}` : 'Sign in / Account'}
-            className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors cursor-pointer ${
+            className={`flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full transition-colors cursor-pointer ${
               activePage === 'account' || activePage === 'admin'
                 ? 'bg-[#EAF4EE] text-[#064E3B]'
                 : 'text-[#374151] hover:bg-[#F3F4F6]'
             }`}
           >
-            <User className="h-[18px] w-[18px] stroke-[1.8]" />
+            <User className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px] stroke-[1.8]" />
           </button>
 
           {/* Wishlist Icon */}
@@ -403,13 +403,13 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => onNavigate('wishlist')}
             aria-label={`Wishlist (${wishlistCount} items)`}
-            className={`relative flex h-9 w-9 items-center justify-center rounded-full transition-colors cursor-pointer ${
+            className={`relative flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full transition-colors cursor-pointer ${
               activePage === 'wishlist'
                 ? 'bg-[#EAF4EE] text-[#064E3B]'
                 : 'text-[#374151] hover:bg-[#F3F4F6]'
             }`}
           >
-            <Heart className="h-[18px] w-[18px] stroke-[1.8]" />
+            <Heart className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px] stroke-[1.8]" />
             {wishlistCount > 0 && (
               <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#064E3B] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                 {wishlistCount}
@@ -422,9 +422,9 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenCart}
             aria-label={`Shopping Cart (${cartCount} items)`}
-            className="relative flex h-9 w-9 items-center justify-center rounded-full text-[#374151] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
+            className="relative flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full text-[#374151] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
           >
-            <ShoppingCart className="h-[18px] w-[18px] stroke-[1.8]" />
+            <ShoppingCart className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px] stroke-[1.8]" />
             <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#064E3B] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
               {cartCount}
             </span>

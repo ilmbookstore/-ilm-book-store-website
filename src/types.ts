@@ -227,6 +227,7 @@ export interface CatalogFilters {
   language: string;
   category: string;
   categoryId?: string;
+  categoryTopic?: string;
   categories?: string[];
   publisher: string;
   publishers?: string[];

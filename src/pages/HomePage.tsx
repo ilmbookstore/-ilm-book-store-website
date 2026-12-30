@@ -443,6 +443,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           language: 'All',
           category: matchedCat.name,
           categoryId: matchedCat.dbId || 'All',
+          categoryTopic: label === 'Seerah' ? 'Seerah' : undefined,
         },
       });
       return;
@@ -454,6 +455,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         category: 'All',
         categoryId: 'All',
         search: searchTerm,
+        categoryTopic: label,
       },
     });
   };
@@ -897,11 +899,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                         className="p-1.5 rounded-sm border border-[#E4DFD5] bg-[#FAF9F6] hover:border-[#B68D40] cursor-pointer"
                       >
                         <Star
-                          className={`h-4 w-4 ${
-                            starVal <= revRating
-                              ? 'fill-[#B68D40] text-[#B68D40]'
-                              : 'text-[#CFC8BA]'
-                          }`}
+                          className={`h-4 w-4 ${starVal <= revRating
+                            ? 'fill-[#B68D40] text-[#B68D40]'
+                            : 'text-[#CFC8BA]'
+                            }`}
                         />
                       </button>
                     ))}
@@ -979,11 +980,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 return (
                   <div
                     key={rev.id}
-                    className={`flex flex-col justify-between p-6 bg-white rounded-md border ${
-                      rev.isFeatured
-                        ? 'border-[#C9A45C] shadow-[0_8px_24px_-14px_rgba(20,69,54,0.22)]'
-                        : 'border-[#E4DFD5]'
-                    }`}
+                    className={`flex flex-col justify-between p-6 bg-white rounded-md border ${rev.isFeatured
+                      ? 'border-[#C9A45C] shadow-[0_8px_24px_-14px_rgba(20,69,54,0.22)]'
+                      : 'border-[#E4DFD5]'
+                      }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-3">
@@ -1060,9 +1060,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {faq.question}
                   </span>
                   <ChevronDown
-                    className={`h-4 w-4 text-[#525E57] shrink-0 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180' : ''
-                    }`}
+                    className={`h-4 w-4 text-[#525E57] shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''
+                      }`}
                   />
                 </button>
                 {isOpen && (

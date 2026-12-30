@@ -96,6 +96,7 @@ const DEFAULT_FILTERS: CatalogFilters = {
   language: 'All',
   category: 'All',
   categoryId: 'All',
+  categoryTopic: undefined,
   categories: [],
   publisher: 'All',
   publishers: [],
@@ -145,11 +146,70 @@ const PATH_TO_PAGE: Record<string, AppPage> = {
 
 function getPageFromPath(pathname: string): AppPage {
   const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean.startsWith('/category/') || clean.startsWith('/categories/')) {
+    return 'catalog';
+  }
   return PATH_TO_PAGE[clean] ?? 'home';
 }
 
 function getPathForPage(page: AppPage): string {
   return page === 'home' ? '/' : `/${page}`;
+}
+
+function parseFiltersFromLocation(pathname: string, search: string): CatalogFilters {
+  const next: CatalogFilters = { ...DEFAULT_FILTERS };
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+
+  if (cleanPath.startsWith('/category/') || cleanPath.startsWith('/categories/')) {
+    const rawSlug = cleanPath.split('/').filter(Boolean)[1];
+    if (rawSlug) {
+      next.category = decodeURIComponent(rawSlug).replace(/-/g, ' ');
+    }
+  }
+
+  const params = new URLSearchParams(search);
+  const categoryParam = params.get('category');
+  const categoryIdParam = params.get('categoryId');
+  const topicParam = params.get('topic');
+  const qParam = params.get('q');
+  const newParam = params.get('new');
+  const publisherParam = params.get('publisher');
+  const authorParam = params.get('author');
+  const languageParam = params.get('language');
+
+  if (categoryParam) next.category = categoryParam;
+  if (categoryIdParam) next.categoryId = categoryIdParam;
+  if (topicParam) next.categoryTopic = topicParam;
+  if (qParam) next.search = qParam;
+  if (newParam === '1') next.newArrivalsOnly = true;
+  if (publisherParam) next.publisher = publisherParam;
+  if (authorParam) next.author = authorParam;
+  if (languageParam) next.language = languageParam;
+
+  return next;
+}
+
+function buildCatalogUrl(nextFilters: CatalogFilters): string {
+  const params = new URLSearchParams();
+  if (nextFilters.category && nextFilters.category !== 'All') {
+    params.set('category', nextFilters.category);
+  } else if (nextFilters.categoryId && nextFilters.categoryId !== 'All') {
+    params.set('categoryId', nextFilters.categoryId);
+  }
+  if (nextFilters.categoryTopic) params.set('topic', nextFilters.categoryTopic);
+  if (nextFilters.search.trim()) params.set('q', nextFilters.search.trim());
+  if (nextFilters.newArrivalsOnly) params.set('new', '1');
+  if (nextFilters.publisher && nextFilters.publisher !== 'All') {
+    params.set('publisher', nextFilters.publisher);
+  }
+  if (nextFilters.author && nextFilters.author !== 'All') {
+    params.set('author', nextFilters.author);
+  }
+  if (nextFilters.language && nextFilters.language !== 'All') {
+    params.set('language', nextFilters.language);
+  }
+  const qs = params.toString();
+  return qs ? `/catalog?${qs}` : '/catalog';
 }
 
 export default function App() {
@@ -196,7 +256,9 @@ export default function App() {
   const [catalogNavVersion, setCatalogNavVersion] = useState(0);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
-  const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<CatalogFilters>(() =>
+    parseFiltersFromLocation(window.location.pathname, window.location.search),
+  );
   const [cartOpen, setCartOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -519,21 +581,47 @@ export default function App() {
       if (page === 'catalog' || page === 'best-sellers') {
         setCatalogNavVersion((prev) => prev + 1);
       }
-      const nextPath = getPathForPage(page);
-      if (window.location.pathname !== nextPath) {
-        window.history.pushState(null, '', nextPath);
+
+      const nextFilters =
+        opts?.filters !== undefined
+          ? { ...DEFAULT_FILTERS, ...opts.filters }
+          : page === 'catalog'
+            ? DEFAULT_FILTERS
+            : null;
+
+      const nextUrl =
+        page === 'catalog' && nextFilters
+          ? buildCatalogUrl(nextFilters)
+          : getPathForPage(page);
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (currentUrl !== nextUrl) {
+        window.history.pushState(null, '', nextUrl);
       }
+
       if (opts?.bookId !== undefined) setSelectedBookId(opts.bookId);
       if (opts?.articleId !== undefined) setSelectedArticleId(opts.articleId);
-      if (opts?.filters) {
-        setFilters({ ...DEFAULT_FILTERS, ...opts.filters });
-      } else if (page === 'catalog' && !opts?.filters) {
-        setFilters(DEFAULT_FILTERS);
+      if (nextFilters) {
+        setFilters(nextFilters);
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [adminUser],
   );
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const nextPage = getPageFromPath(window.location.pathname);
+      setActivePage(nextPage);
+      if (nextPage === 'catalog') {
+        setFilters(
+          parseFiltersFromLocation(window.location.pathname, window.location.search),
+        );
+        setCatalogNavVersion((prev) => prev + 1);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const handleSignIn = async () => {
     handleNavigate('account');
@@ -997,8 +1085,23 @@ export default function App() {
               onRetry={() => void loadSupabaseCatalog()}
               filters={filters}
               wishlistIds={wishlistIds}
-              onUpdateFilters={(next) => setFilters((prev) => ({ ...prev, ...next }))}
-              onResetFilters={() => setFilters(DEFAULT_FILTERS)}
+              onUpdateFilters={(next) =>
+                setFilters((prev) => {
+                  const updated = { ...prev, ...next };
+                  const nextUrl = buildCatalogUrl(updated);
+                  const currentUrl = `${window.location.pathname}${window.location.search}`;
+                  if (currentUrl !== nextUrl) {
+                    window.history.replaceState(null, '', nextUrl);
+                  }
+                  return updated;
+                })
+              }
+              onResetFilters={() => {
+                setFilters(DEFAULT_FILTERS);
+                if (`${window.location.pathname}${window.location.search}` !== '/catalog') {
+                  window.history.replaceState(null, '', '/catalog');
+                }
+              }}
               onToggleWishlist={handleToggleWishlist}
               onAddToCart={handleAddToCart}
               onNavigate={handleNavigate}

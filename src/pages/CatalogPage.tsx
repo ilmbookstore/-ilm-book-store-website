@@ -253,7 +253,13 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       if (match) set.add(match.name.toLowerCase());
     }
     if (filters.category && filters.category !== 'All') {
-      set.add(filters.category.toLowerCase());
+      const catLower = filters.category.toLowerCase();
+      const match = categoryItems.find(
+        (item) =>
+          item.name.toLowerCase() === catLower ||
+          (item.slug && item.slug.toLowerCase() === catLower),
+      );
+      set.add(match ? match.name.toLowerCase() : catLower);
     }
     return set;
   }, [categoryItems, filters.categories, filters.category, filters.categoryId]);
@@ -481,6 +487,58 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     [safePage, totalPages],
   );
 
+  const selectedCategoryItems = useMemo(() => {
+    if (activeCategorySet.size === 0) return [];
+    const matched = categoryItems.filter((item) =>
+      activeCategorySet.has(item.name.toLowerCase()),
+    );
+    if (matched.length > 0) return matched;
+    if (filters.category && filters.category !== 'All') {
+      return [
+        {
+          key: filters.category,
+          dbId:
+            filters.categoryId && filters.categoryId !== 'All'
+              ? filters.categoryId
+              : null,
+          name: filters.category,
+          slug: null,
+          count: 0,
+        },
+      ];
+    }
+    return [];
+  }, [activeCategorySet, categoryItems, filters.category, filters.categoryId]);
+
+  const activeCategoryRecord = useMemo(() => {
+    if (selectedCategoryItems.length !== 1) return undefined;
+    const item = selectedCategoryItems[0];
+    return (
+      categories.find(
+        (c) =>
+          (item.dbId && c.id === item.dbId) ||
+          c.name.toLowerCase() === item.name.toLowerCase(),
+      ) ||
+      resolvedCategories.find(
+        (c) =>
+          (item.dbId && c.dbId === item.dbId) ||
+          c.name.toLowerCase() === item.name.toLowerCase(),
+      )
+    );
+  }, [categories, resolvedCategories, selectedCategoryItems]);
+
+  const isBestSellersView = breadcrumbLabel === 'Best Sellers';
+  const isCategoryView =
+    !isBestSellersView && (activeCategorySet.size > 0 || Boolean(filters.categoryTopic));
+
+  const categoryPageTitle =
+    filters.categoryTopic?.trim() ||
+    (selectedCategoryItems.length === 1
+      ? activeCategoryRecord?.name || selectedCategoryItems[0].name
+      : selectedCategoryItems.length > 1
+        ? selectedCategoryItems.map((c) => c.name).join(' · ')
+        : bannerTitle);
+
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filters.search.trim()) count += 1;
@@ -534,6 +592,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     onUpdateFilters({
       categories: nextNames,
       category: nextNames.length === 1 ? nextNames[0] : 'All',
+      categoryTopic: undefined,
       categoryId:
         nextNames.length === 1
           ? categoryItems.find((c) => c.name === nextNames[0])?.dbId || 'All'
@@ -851,13 +910,13 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   );
 
   return (
-    <main className="bg-white min-h-[75vh]">
+    <main className="bg-white min-h-[75vh] overflow-x-clip">
       {/* 1. COMPACT BREADCRUMB */}
       <nav
         aria-label="Breadcrumb"
         className="bg-white border-b border-[#F3F4F6]"
       >
-        <div className="mx-auto max-w-[1220px] px-4 sm:px-6 py-2.5 flex items-center gap-1.5 text-[12px] text-[#6B7280]">
+        <div className="mx-auto max-w-[1220px] px-4 sm:px-6 py-2.5 flex items-center gap-1.5 text-[12px] text-[#6B7280] overflow-x-auto whitespace-nowrap">
           <button
             type="button"
             onClick={() => onNavigate('home')}
@@ -865,58 +924,87 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           >
             Home
           </button>
-          <ChevronRight className="h-3.5 w-3.5 text-[#9CA3AF]" aria-hidden="true" />
-          <span className="text-[#111827] font-semibold">{breadcrumbLabel}</span>
+          <ChevronRight className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" aria-hidden="true" />
+          {isCategoryView ? (
+            <>
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="hover:text-[#064E3B] font-medium transition-colors cursor-pointer"
+              >
+                All Books
+              </button>
+              <ChevronRight className="h-3.5 w-3.5 text-[#9CA3AF] shrink-0" aria-hidden="true" />
+              <span className="text-[#111827] font-semibold truncate">{categoryPageTitle}</span>
+            </>
+          ) : (
+            <span className="text-[#111827] font-semibold">{breadcrumbLabel}</span>
+          )}
         </div>
       </nav>
 
-      {/* 2. COMPACT BANNER (UNCROPPED RIGHT-ALIGNED BOOK COMPOSITION) */}
-      <section
-        aria-label={`${bannerTitle} Banner`}
-        className="w-full overflow-hidden bg-[#E5E2DA] border-b border-[#E5E7EB]"
-      >
-        <div className="mx-auto max-w-[1220px] px-4 sm:px-6 lg:h-[244px] xl:h-[260px] flex flex-col md:flex-row md:items-center md:justify-between gap-4 md:gap-6">
-          {/* Left Text Column */}
-          <div className="w-full md:w-[48%] md:max-w-[540px] pt-6 pb-2 md:py-6 lg:py-0 z-10">
-            <h1 className="text-[28px] sm:text-[34px] lg:text-[38px] font-bold text-[#111827] leading-[1.12] tracking-[-0.025em]">
-              {bannerTitle}
+      {/* 2. CATEGORY HEADING ONLY OR ALL BOOKS / BEST SELLERS BANNER */}
+      {isCategoryView ? (
+        <section className="bg-white border-b border-[#E5E7EB]">
+          <div className="mx-auto max-w-[1220px] px-4 sm:px-6 py-3.5 sm:py-4">
+            <h1 className="text-[22px] sm:text-[26px] lg:text-[30px] font-bold text-[#111827] leading-tight tracking-[-0.02em]">
+              {categoryPageTitle}
             </h1>
-            <p className="mt-2.5 text-[14px] sm:text-[15px] text-[#374151] leading-[1.55] max-w-[500px]">
-              {bannerSubtitle}
-            </p>
           </div>
+        </section>
+      ) : (
+        <section
+          aria-label={`${bannerTitle} Banner`}
+          className="w-full overflow-hidden bg-[#E5E2DA] border-b border-[#E5E7EB]"
+        >
+          <div className="mx-auto max-w-[1220px] px-4 sm:px-6 lg:h-[244px] xl:h-[260px] flex flex-col md:flex-row md:items-center md:justify-between gap-4 md:gap-6">
+            {/* Left Text Column */}
+            <div className="w-full md:w-[48%] md:max-w-[540px] pt-6 pb-2 md:py-6 lg:py-0 z-10">
+              <h1 className="text-[28px] sm:text-[34px] lg:text-[38px] font-bold text-[#111827] leading-[1.12] tracking-[-0.025em]">
+                {bannerTitle}
+              </h1>
+              <p className="mt-2.5 text-[14px] sm:text-[15px] text-[#374151] leading-[1.55] max-w-[500px]">
+                {bannerSubtitle}
+              </p>
+            </div>
 
-          {/* Right Book Collection Photography (Complete, Uncropped Top-to-Bottom) */}
-          <div className="relative md:h-[196px] lg:h-full md:w-[50%] flex items-center justify-center md:justify-end shrink-0 select-none pointer-events-none">
-            <div className="relative h-[186px] sm:h-[210px] md:h-full w-auto max-w-full overflow-hidden">
-              <img
-                src="/images/hero/hero-showcase.jpg"
-                alt="Complete collection of authentic Islamic hardcover books"
-                className="block h-full w-auto max-w-full object-contain object-right"
-              />
-              <div
-                aria-hidden="true"
-                className="hidden md:block absolute inset-y-0 left-0 w-24"
-                style={{
-                  background:
-                    'linear-gradient(90deg, #E5E2DA 0%, rgba(229, 226, 218, 0.72) 45%, rgba(229, 226, 218, 0) 100%)',
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="hidden md:block absolute inset-y-0 right-0 w-8"
-                style={{
-                  background:
-                    'linear-gradient(270deg, #E5E2DA 0%, rgba(229, 226, 218, 0) 100%)',
-                }}
-              />
+            {/* Right Book Collection Photography (Complete, Uncropped Top-to-Bottom) */}
+            <div className="relative md:h-[196px] lg:h-full md:w-[50%] flex items-center justify-center md:justify-end shrink-0 select-none pointer-events-none">
+              <div className="relative h-[186px] sm:h-[210px] md:h-full w-auto max-w-full overflow-hidden">
+                <img
+                  src="/images/hero/hero-showcase.jpg"
+                  alt="Complete collection of authentic Islamic hardcover books"
+                  className="block h-full w-auto max-w-full object-contain object-right"
+                />
+                <div
+                  aria-hidden="true"
+                  className="hidden md:block absolute inset-y-0 left-0 w-24"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, #E5E2DA 0%, rgba(229, 226, 218, 0.72) 45%, rgba(229, 226, 218, 0) 100%)',
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="hidden md:block absolute inset-y-0 right-0 w-8"
+                  style={{
+                    background:
+                      'linear-gradient(270deg, #E5E2DA 0%, rgba(229, 226, 218, 0) 100%)',
+                  }}
+                />
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 3. TWO-COLUMN CATALOG: LEFT FILTER SIDEBAR + RIGHT BOOK GRID */}
-      <section ref={catalogTopRef} className="mx-auto max-w-[1220px] px-4 sm:px-6 py-6 sm:py-8">
+      <section
+        ref={catalogTopRef}
+        className={`mx-auto max-w-[1220px] px-4 sm:px-6 ${
+          isCategoryView ? 'py-4 sm:py-6' : 'py-6 sm:py-8'
+        }`}
+      >
         <div className="flex flex-col lg:flex-row items-start gap-6 xl:gap-7">
           {/* Desktop Filter Sidebar */}
           <aside
@@ -1060,7 +1148,25 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             {/* Active Filter Chips (shows search, author, language, price, discount, etc.) */}
             {activeFilterCount > 0 && (
               <div className="pt-3 flex flex-wrap items-center gap-2">
-                {filters.search.trim() !== '' && (
+                {filters.categoryTopic && activeCategorySet.size === 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateFilters({
+                        categoryTopic: undefined,
+                        category: 'All',
+                        categoryId: 'All',
+                        categories: [],
+                        search: '',
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[11.5px] font-medium text-[#064E3B] cursor-pointer"
+                  >
+                    <span>Category: {filters.categoryTopic}</span>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                {filters.search.trim() !== '' && !filters.categoryTopic && (
                   <button
                     type="button"
                     onClick={() => onUpdateFilters({ search: '' })}
@@ -1108,7 +1214,12 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     <button
                       key={catLower}
                       type="button"
-                      onClick={() => handleToggleCategory(label)}
+                      onClick={() => {
+                        handleToggleCategory(label);
+                        if (filters.categoryTopic) {
+                          onUpdateFilters({ categoryTopic: undefined });
+                        }
+                      }}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EAF4EE] text-[11.5px] font-medium text-[#064E3B] cursor-pointer"
                     >
                       <span>{label}</span>
